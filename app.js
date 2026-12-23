@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-23o',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-23p',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -33,18 +33,18 @@ async function sel(p){const {data,error}=await p;if(error)throw error;return dat
 
 /* ---------- accesso ---------- */
 function schermo(id){for(const s of ['#s-login','#s-pass','#s-app'])$(s).hidden=s!==id;instAgg()}
-$('#f-login').onsubmit=async v=>{v.preventDefault();const m=$('#l-msg');m.textContent='';
+$('#f-login').onsubmit=async v=>{v.preventDefault();const m=$('#l-msg');m.textContent='';if(!$('#l-user').value.trim()||!$('#l-pass').value)return m.textContent='Scrivi nome utente e password';
   const {error}=await sb.auth.signInWithPassword({email:$('#l-user').value.trim().toLowerCase()+'@'+DOMINIO,password:$('#l-pass').value});
   if(error)return m.textContent=/invalid/i.test(error.message)?'Nome utente o password non corretti':senzaRete(error)?'Manca la linea, riprova.':/ban/i.test(error.message)?'Accesso disattivato. Chiama l\'ufficio.':error.message;
   avvia()};
-$('#f-pass').onsubmit=async v=>{v.preventDefault();const a=$('#p1').value,m=$('#p-msg');if(a!==$('#p2').value)return m.textContent='Le due password non coincidono';
+$('#f-pass').onsubmit=async v=>{v.preventDefault();const a=$('#p1').value,m=$('#p-msg');if(a.length<8)return m.textContent='Servono almeno 8 caratteri';if(a!==$('#p2').value)return m.textContent='Le due password non coincidono';
   const {error}=await sb.auth.updateUser({password:a});if(error)return m.textContent=/different/i.test(error.message)?'Scegli una password diversa da quella di prima':error.message;
   await sb.rpc('password_cambiata');$('#f-pass').reset();m.textContent='';avvia()};
 $('#p-back').onclick=()=>schermo('#s-app');
 $('#cambiapw').onclick=()=>{$('#menu').hidden=true;$('#p-back').hidden=false;schermo('#s-pass')};
 $('#chi').onclick=()=>{const m=$('#menu');m.hidden=!m.hidden;$('#chi').setAttribute('aria-expanded',!m.hidden)};
 $('#aggiorna').onclick=async()=>{$('#menu').hidden=true;await svuotaCoda();await carica();vai()};
-$('#esci').onclick=async()=>{const n=CODA.length;if(n&&!confirm(`Hai ${n} invii ancora sul telefono. Restano salvati e partono quando rientri con questo utente. Esci lo stesso?`))return;
+$('#esci').onclick=async()=>{const n=CODA.length;if(n&&!await chiedi(`Hai ${n} invii ancora sul telefono. Restano salvati e partono quando rientri con questo utente. Esci lo stesso?`))return;
   await sb.auth.signOut({scope:'local'});for(const k of ['me','elenco','rich','miei'])await idb('kv','delete',k).catch(()=>{});location.reload()};
 async function avvia(){
   let s=null;try{s=(await sb.auth.getSession()).data.session}catch(_){}
@@ -230,7 +230,7 @@ const scheda=()=>SK.map(([t,c])=>`<div class="sez">${t}</div><div class="g2">${c
  +`<div class="sez">Attrezzatura richiesta</div>${AT.map(([t,v])=>`<div class="f"><span class="l">${t}</span><div class="pil">${v.map(x=>`<label><input type="checkbox" data-ratt="${e(t+' '+x)}"><span>${x}</span></label>`).join('')}</div><input type="text" data-altro="${e(t)}" maxlength="120" placeholder="Altro: scrivi modello o misura" aria-label="${e(t)}, altro" style="margin-top:8px"></div>`).join('')}${inp('n_vert','Espositore verticale, tipo')}${inp('raltro','Altra attrezzatura')}${inp('n_ora','Ora consigliata per la consegna')}`;
 const vRichN=()=>`<button class="btn" data-annulla>Annulla</button><div class="card" style="margin-top:10px"><h3>Nuova richiesta</h3>
   <div class="f"><label for="rt">Cosa serve</label><select id="rt">${opt(RT,fr.tipo)}</select></div><div id="rcli"></div><div id="rdyn"></div>
-  ${inp('rper','Per quando (facoltativo)','date')}<div class="f"><label for="note">Nota</label><textarea id="note" rows="3"></textarea></div>
+  ${inp('rper','Per quando (facoltativo)','date').replace('<input','<input data-vuota')}<div class="f"><label for="note">Nota</label><textarea id="note" rows="3"></textarea></div>
   <p class="nota">Arriva anche per mail all'ufficio.</p><p class="err" id="err" role="alert"></p><button class="btn main full" id="inviaS">Invia la richiesta</button></div>`;
 // scelta del cliente: si scrive un pezzo del nome e si sceglie dalla tendina
 function rcli(){if(fr.tipo==='nuovo')return $('#rcli').innerHTML='';const c=cli(fr.cod);
@@ -307,7 +307,7 @@ async function leggiExcel(f,fonte){
   const x=v=>String(v??'').trim(),n=v=>{const k=Math.round(Number(v||0));if(!Number.isFinite(k))throw Error('Nel file c\'è una quantità che non è un numero: '+v);return k};
   const righe=t.slice(2).filter(r=>x(r[0])).map(r=>rigaF({cod:typeof r[0]==='number'?r[0].toFixed(5):x(r[0]),nome:x(r[1]),ind:x(r[2]),loc:x(r[3]),prov:x(r[4]),tel:x(r[5]),ag:x(r[6]),art:x(r[10]),d:x(r[12]),mov:n(r[16]),resa:n(r[17]),residuo:n(r[18])}));
   if(fonte==='ferrero'&&righe.length>10000)throw Error('Questo sembra il file generale, non quello Ferrero.');
-  if(fonte==='generale'&&righe.length<10000&&!confirm(`Il file ha solo ${nr(righe.length)} righe: il generale di solito ne ha più di 30.000. Vado avanti lo stesso?`))throw Error('Caricamento fermato.');
+  if(fonte==='generale'&&righe.length<10000&&!await chiedi(`Il file ha solo ${nr(righe.length)} righe: il generale di solito ne ha più di 30.000. Vado avanti lo stesso?`))throw Error('Caricamento fermato.');
   return righe}
 // una riga della stampa "scheda movimenti di magazzino". Codice articolo = primi 12 caratteri
 const RXM=/^(.*?)\s*(\d{3}\.\d{5})\s+(\d{3}\.\d{5})?\s*(\d\d)\/(\d\d)\/(\d\d)\s*\*?\s+\*?\w+\s+(\d+)\s*\/\s*(\d+)\s+\w+\s+((?:\d+\*)?-?[\d.]+(?:,\d+)?)\s+(.*)$/;
@@ -382,7 +382,7 @@ async function conferma(){
       const estr=$('#pdata').value;if(!estr)throw Error('Metti la data di estrazione.');
       const lotto=pre.lotto||(pre.lotto=await mandaLotto(pre.righe.map(r=>[r.cod,r.nome,r.ind,r.loc,r.prov,r.tel,r.ag,r.art,r.d,r.mov,r.resa,r.residuo])));lavoro('Aggiorno il portale…');
       const a={p_lotto:lotto,p_fonte:quale,p_estratto:estr,p_nome:pre.nome,p_filtri:F};let x;
-      try{x=await rpc('applica_file',a)}catch(er){if(!/più vecchio|incompleto/.test(er.message)||!confirm(er.message+'. Carico lo stesso?'))throw er;x=await rpc('applica_file',{...a,p_forza:true})}
+      try{x=await rpc('applica_file',a)}catch(er){if(!/più vecchio|incompleto/.test(er.message)||!await chiedi(er.message+'. Carico lo stesso?'))throw er;x=await rpc('applica_file',{...a,p_forza:true})}
       esito=`<div class="avv g"><b>${nr(x.entrate)} righe caricate</b>, ${nr(x.righe-x.entrate)} lasciate fuori dai filtri.</div>${x.confermati?`<div class="avv g"><b>${x.confermati} ritiri confermati</b> e segnati come verificati.</div>`:''}${x.non_scaricati?`<div class="avv r"><b>${x.non_scaricati} non scaricati da Mexal.</b> Sono tornati in Da inserire con l'avviso.</div>`:''}${x.gia_in_mexal?`<div class="avv"><b>${x.gia_in_mexal} da controllare in Ritiri.</b> Mexal mostra già una resa: dimmi se è quel ritiro.</div>`:''}`}
     pre=null;occupato='';arts=null;await carica();vai();
   }catch(x){occupato='';$('#carica').disabled=false;lavoro('');$('#lav').innerHTML=`<span style="color:var(--red)">${e(x.message||x)}</span>`}}
@@ -436,7 +436,20 @@ const agenti=()=>[...new Set([...D.cli.values()].map(c=>c.ag).filter(Boolean))].
 function vUt(){if(!UT){sel(sb.from('profili').select('*').order('nome')).then(x=>{UT=x;if(tab==='ut')disegna()}).catch(avviso);return '<p class="nota">Carico…</p>'}
   const cam=u=>`<div class="f"><label for="uruolo">Ruolo</label><select id="uruolo">${opt(RUOLI,u.ruolo)}</select></div><div id="uag" ${u.ruolo==='agente'?'':'hidden'}><span class="l">Quali agenti di Mexal vede</span><div class="scelte" style="margin-bottom:10px">${agenti().map(a=>`<label class="sp"><input type="checkbox" data-uag="${e(a)}" ${u.agenti_mexal.includes(a)?'checked':''}><span>${e(a)}</span></label>`).join('')||'<p class="nota">Gli agenti compaiono dopo il primo file generale.</p>'}</div></div>`;
   if(fu)return `<button class="btn" data-ufine>Annulla</button><div class="card" style="margin-top:10px"><h3>${fu.id?e(fu.nome):'Nuovo utente'}</h3>${fu.id?`<p class="nota">Nome utente: ${e(fu.username)}</p>`:inp('unome','Nome e cognome')+inp('uuser','Nome utente, senza spazi (es. RossiMario)')}${cam(fu)}<p class="err" id="err" role="alert"></p><button class="btn main full" data-usalva>${fu.id?'Salva':'Crea l\'utente'}</button></div>`;
-  return `${pwNuova}<button class="btn main full" style="margin:0 0 10px" data-unuovo>Nuovo utente</button>`+UT.map(u=>`<div class="card"><div class="az" style="margin:0;justify-content:space-between"><h3>${e(u.nome)}</h3>${u.attivo?bdg(RUOLI[u.ruolo]):bdg('Disattivato','r')}</div><p class="nota">Nome utente: ${e(u.username)}${u.ruolo==='agente'?'<br>Vede: '+e(u.agenti_mexal.join(', ')||'nessun agente'):''}</p><div class="az"><button class="btn" data-umod="${u.id}">Modifica</button><button class="btn" data-upw="${u.id}">Nuova password</button>${u.id===ME.id?'':`<button class="btn" data-ust="${u.id}">${u.attivo?'Disattiva':'Riattiva'}</button>`}</div></div>`).join('')}
+  return `${pwNuova}<button class="btn main full" style="margin:0 0 10px" data-unuovo>Nuovo utente</button>`+UT.map(u=>`<div class="card"><div class="az" style="margin:0;justify-content:space-between"><h3>${e(u.nome)}</h3>${u.attivo?bdg(RUOLI[u.ruolo]):bdg('Disattivato','r')}</div><p class="nota">Nome utente: ${e(u.username)}${u.ruolo==='agente'?'<br>Vede: '+e(u.agenti_mexal.join(', ')||'nessun agente'):''}</p><div class="az"><button class="btn" data-umod="${u.id}">Modifica</button><button class="btn" data-upw="${u.id}">Nuova password</button>${u.id===ME.id?'':`<button class="btn" data-ust="${u.id}">${u.attivo?'Disattiva':'Riattiva'}</button>`}</div></div>`).join('')+`<div class="card"><h3>Backup dei dati</h3><p class="nota">Scarica uno zip con tutte le tabelle del portale e le foto dei ritiri. Non contiene password.</p><button class="btn" data-backup>Scarica backup dati</button><p class="nota" id="bk" role="status"></p></div>`}
+/* backup dei dati (solo admin): tabelle in CSV e JSON, foto e firme dei ritiri */
+const BK={profili:'id',clienti_nuovi:'cod',tipi:'tipo',impostazioni:'chiave',articoli:'codice',agenti:'codice',importazioni:'id',comodati:'id',movimenti:'id',ritiri:'id',richieste:'id'};
+function csv(rr){if(!rr.length)return '';const k=Object.keys(rr[0]),c=v=>{const t=v==null?'':typeof v==='object'?JSON.stringify(v):String(v);return /[";\n\r]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t};return '\ufeff'+[k.join(';'),...rr.map(r=>k.map(x=>c(r[x])).join(';'))].join('\r\n')}
+async function fileRitiri(c=''){let out=[];for(let da=0;;da+=1000){const l=await sel(sb.storage.from('ritiri').list(c,{limit:1000,offset:da}));for(const f of l){const p=c?c+'/'+f.name:f.name;if(f.id==null)out=out.concat(await fileRitiri(p));else if(!f.name.startsWith('.'))out.push(p)}if(l.length<1000)return out}}
+async function backup(dì){
+  await script(CDN+'jszip@3.10.1/dist/jszip.min.js');const z=new JSZip(),oggi=iso(new Date()),conta=[],manca=[];
+  for(const [t,ch] of Object.entries(BK)){const rr=[];for(let da=0;;da+=1000){dì(`Leggo ${t}${da?`, ${nr(da)} righe`:''}…`);const l=await sel(sb.from(t).select('*').order(ch).range(da,da+999));rr.push(...l);if(l.length<1000)break}
+    conta.push(`${t}: ${nr(rr.length)} righe`);z.file(`tabelle-excel/${t}.csv`,csv(rr));z.file(`tabelle-json/${t}.json`,JSON.stringify(rr))}
+  dì('Cerco le foto…');const ff=await fileRitiri(),coda=[...ff];let n=0;
+  await Promise.all([1,2,3,4].map(async()=>{while(coda.length){const p=coda.shift(),{data,error}=await sb.storage.from('ritiri').download(p);if(error||!data)manca.push(p);else z.file('foto-ritiri/'+p,data);dì(`Scarico le foto: ${++n} di ${ff.length}…`)}}));
+  z.file('LEGGIMI.txt',`Backup dei dati del Portale Comodati Magrini del ${dt(oggi)}, fatto da ${ME.nome}.\r\n\r\ntabelle-excel: una tabella per file, si apre con Excel (separatore punto e virgola).\r\ntabelle-json: le stesse tabelle, per un eventuale ripristino.\r\nfoto-ritiri: foto e firme dei ritiri.\r\n\r\n${conta.join('\r\n')}\r\nfoto e firme: ${ff.length-manca.length} di ${ff.length}${manca.length?'\r\nNon scaricate: '+manca.join(', '):''}\r\n\r\nNon contiene password.\r\n`);
+  dì('Preparo lo zip…');const b=await z.generateAsync({type:'blob',compression:'DEFLATE'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`BACKUP-COMODATI-DATI-${oggi}.zip`;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000);
+  dì(`Fatto: ${conta.length} tabelle e ${ff.length-manca.length} foto (${(b.size/1048576).toLocaleString('it-IT',{maximumFractionDigits:1})} MB). Lo trovi nei Download.${manca.length?` Attenzione: ${manca.length} foto non scaricate.`:''}`)}
 async function gestione(b){const {data,error}=await sb.functions.invoke('gestione-utenti',{body:b});if(error){let m=error.message;try{m=(await error.context.json()).errore||m}catch(_){}throw Error(m)}if(data?.errore)throw Error(data.errore);return data}
 const mostraPw=(n,u,p)=>`<div class="avv g"><b>Messaggio per ${e(n)}</b><textarea id="msgpw" rows="12" style="margin:8px 0" aria-label="Messaggio da mandare">${e(`Ciao,
 ecco il tuo accesso al *Portale Comodati Magrini*.
@@ -461,15 +474,15 @@ function disegna(){
   $$('[data-mis]').forEach(x=>x.indeterminate=true);instAgg();
   if(form==='rich'){rcli();rdyn()}else if(form!==null){foto=[];tratto=false;mats();firma()}else if(cl&&cli(cl))vStorico()}
 function vai(){disegna();scrollTo(0,0)}
-const pulito=()=>form===null||confirm('Lasci la scheda senza inviarla?');
+const pulito=async()=>form===null||chiedi('Lasci la scheda senza inviarla?','Sì, lascia','Resta qui');
 document.addEventListener('click',async v=>{
   const b=v.target.closest('button');if(!b||!ME)return;const d=b.dataset;
   try{
-  if(d.tab){if(!pulito())return;tab=d.tab;cl=form=pre=fu=null;pwNuova='';esito='';mostra=60;vai();if(!RIT&&adm())RIT=[]}
+  if(d.tab){if(!await pulito())return;tab=d.tab;cl=form=pre=fu=null;pwNuova='';esito='';mostra=60;vai();if(!RIT&&adm())RIT=[]}
   else if('altri'in d){mostra+=100;disegna()}
   else if(d.cl){cl=d.cl;vai()}
   else if('back'in d){cl=null;vai()}
-  else if('annulla'in d){if(!pulito())return;form=null;vai()}
+  else if('annulla'in d){if(!await pulito())return;form=null;vai()}
   else if(d.form){form=/^\d+$/.test(d.form)?+d.form:d.form;if(form==='rich')fr={tipo:'ritiro',cod:cl||''};vai()}
   else if('cambia'in d){fr.cod='';rcli();rdyn()}
   else if(d.tfoto){foto.splice(+d.tfoto,1);mostraFoto()}
@@ -478,7 +491,7 @@ document.addEventListener('click',async v=>{
   else if('riprova'in d){b.disabled=true;const n=await svuotaCoda();await carica();ok=n?`${n} ${n===1?'invio partito':'invii partiti'}.`:'Non sono ancora partiti.';okT=n?'g':'r';disegna()}
   else if(d.media)await media(d.media);
   else if(d.sub){sub=d.sub;mostra=60;disegna()}
-  else if(d.seg){if(d.seg==='annulla'&&!confirm('Annulli questo ritiro? Resta in Archivio come annullato e il banco torna al cliente.'))return;b.disabled=true;const s=await rpc('segna_ritiro',{p_id:d.id,p_azione:d.seg});await carica();ok={inserito:'Spostato in Archivio.',contabilizzato:'Archiviato e verificato.',da_inserire:'Rimesso in Da inserire.',annullato:'Ritiro annullato.'}[s];if(d.seg==='altro_ritiro')ok='Va bene, questo ritiro resta da inserire.';disegna()}
+  else if(d.seg){if(d.seg==='annulla'&&!await chiedi('Annulli questo ritiro? Resta in Archivio come annullato e il banco torna al cliente.'))return;b.disabled=true;const s=await rpc('segna_ritiro',{p_id:d.id,p_azione:d.seg});await carica();ok={inserito:'Spostato in Archivio.',contabilizzato:'Archiviato e verificato.',da_inserire:'Rimesso in Da inserire.',annullato:'Ritiro annullato.'}[s];if(d.seg==='altro_ritiro')ok='Va bene, questo ritiro resta da inserire.';disegna()}
   else if(d.chiudi){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.chiudi,p_risposta:$('#ri'+d.chiudi).value});await carica();ok='Richiesta segnata come evasa.';disegna()}
   else if(d.riapri){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.riapri,p_riapri:true});await carica();ok='Richiesta riaperta.';fs='aperta';disegna()}
   else if(d.riv)await rivedi(d.riv);
@@ -494,9 +507,10 @@ document.addEventListener('click',async v=>{
   else if('unuovo'in d){fu={ruolo:'autista',agenti_mexal:[]};pwNuova='';vai()}
   else if('ufine'in d){fu=null;vai()}
   else if(d.umod){fu=UT.find(u=>u.id===d.umod);pwNuova='';vai()}
+  else if('backup'in d){b.disabled=true;const dì=t=>{const p=$('#bk');if(p)p.textContent=t};try{await backup(dì)}catch(x){dì('Backup non riuscito: '+(x.message||x))}b.disabled=false}
   else if('usalva'in d)await salvaUt(b);
-  else if(d.upw){const u=UT.find(u=>u.id===d.upw);if(!confirm(`Creo una password nuova per ${u.nome}? Quella di adesso smette di funzionare.`))return;const r=await gestione({azione:'reimposta',id:u.id});pwNuova=mostraPw(u.nome,u.username,r.password);UT=null;vai()}
-  else if(d.ust){const u=UT.find(u=>u.id===d.ust);if(!confirm((u.attivo?'Disattivo ':'Riattivo ')+u.nome+'?'))return;await gestione({azione:'stato',id:u.id,attivo:!u.attivo});UT=null;disegna()}
+  else if(d.upw){const u=UT.find(u=>u.id===d.upw);if(!await chiedi(`Creo una password nuova per ${u.nome}? Quella di adesso smette di funzionare.`))return;const r=await gestione({azione:'reimposta',id:u.id});pwNuova=mostraPw(u.nome,u.username,r.password);UT=null;vai()}
+  else if(d.ust){const u=UT.find(u=>u.id===d.ust);if(!await chiedi((u.attivo?'Disattivo ':'Riattivo ')+u.nome+'?'))return;await gestione({azione:'stato',id:u.id,attivo:!u.attivo});UT=null;disegna()}
   }catch(x){b.disabled=false;avviso(x)}});
 let attesa;
 document.addEventListener('input',v=>{const t=v.target;
@@ -522,7 +536,7 @@ document.addEventListener('change',async v=>{const t=v.target;try{
   else if(t.dataset.sposta){const a=VART.find(x=>x.codice===t.dataset.sposta),{error}=await sb.from('articoli').update({tipo:t.value}).eq('codice',a.codice);if(error){t.value=a.tipo;throw error}
     a.era=a.era||a.tipo;a.tipo=t.value;arts=null;for(const c of D.cli.values())for(const x of c.a)if(x.art===a.codice)x.tipo=a.tipo;disegna()}
   else if(t.dataset.vm){const a=VART.find(x=>x.codice===t.dataset.vm),{error}=await sb.from('articoli').update({visibile:t.checked}).eq('codice',a.codice);if(error){t.checked=!t.checked;throw error}a.visibile=t.checked;disegna()}
-  else if(t.dataset.vis){const k=t.dataset.vis,su=t.checked;if('mis' in t.dataset&&!confirm('Metto la spunta a tutti i modelli di questa voce? Le scelte fatte uno per uno si perdono.'))return disegna();
+  else if(t.dataset.vis){const k=t.dataset.vis,su=t.checked;if('mis' in t.dataset&&!await chiedi('Metto la spunta a tutti i modelli di questa voce? Le scelte fatte uno per uno si perdono.'))return disegna();
     try{await rpc('vedi_voce',{p_tipo:k,p_visibile:su})}catch(er){disegna();throw er}VIS.t.find(x=>x.tipo===k).visibile=su;for(const a of VART)if(a.tipo===k)a.visibile=null;disegna()}
   else if(t.id==='neg'){const {error}=await sb.from('impostazioni').update({valore:t.checked}).eq('chiave','mostra_negativi');VIS=null;if(error)throw error}
   else if(t.id==='uruolo')$('#uag').hidden=t.value!=='agente';
