@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-23c',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-23d',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -385,8 +385,20 @@ function vAnom(){
   +blocco('Bolle con magazzino sbagliato',ANOM.map(m=>`<div class="row"><span class="t"><b>Bolla ${e(m.bolla.split('/').slice(1).join('/'))} del ${dt(m.data)}: ${m.da?'da '+e(m.da)+' a '+e(m.al):'magazzino incompleto'}</b><small>${m.quantita} ${e(m.descrizione)}</small><small>${e(cli(m.cod)?.nome||'Cliente')} ${e(m.cod)}</small></span></div>`),1)
   +blocco('Clienti con attrezzatura ma senza telefono',nt.map(c=>`<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${e(c.loc)}, ${e(c.ag)}</small></span></button>`))}
 let VIS=null;
-function vVis(){if(!VIS){Promise.all([sel(sb.from('tipi').select('*').order('ordine')),sel(sb.from('impostazioni').select('valore').eq('chiave','mostra_negativi').maybeSingle())]).then(([t,n])=>{VIS={t,n:n.valore===true};if(tab==='vis')disegna()}).catch(avviso);return '<p class="nota">Carico…</p>'}
-  return `<p class="nota">Scegli cosa vedono autisti e agenti. Tu vedi sempre tutto.</p><div class="card"><h3>Attrezzature visibili</h3>${VIS.t.map(t=>`<label class="sp"><input type="checkbox" data-vis="${t.tipo}" ${t.visibile?'checked':''}> ${e(t.nome)}</label>`).join('')}<p class="nota">Gli accessori restano comunque proposti all'autista durante il ritiro.</p></div><div class="card"><h3>Errori di Mexal</h3><label class="sp"><input type="checkbox" id="neg" ${VIS.n?'checked':''}> Mostra anche le quantità negative</label></div>`}
+let VART=null,visAp='',visQ='';
+async function caricaVis(){
+  const [t,n]=await Promise.all([sel(sb.from('tipi').select('*').order('ordine')),sel(sb.from('impostazioni').select('valore').eq('chiave','mostra_negativi').maybeSingle())]),l=[];
+  for(let i=0;;i+=1000){const x=await sel(sb.from('articoli').select('codice,descrizione,tipo').order('codice').range(i,i+999));l.push(...x);if(x.length<1000)break}
+  VART=l;VIS={t,n:n.valore===true}}
+// i modelli dentro ogni voce, con la tendina per spostarli: vale per tutti e resta anche coi file nuovi
+function vVis(){
+  if(!VIS){caricaVis().then(()=>{if(tab==='vis')disegna()}).catch(avviso);return '<p class="nota">Carico…</p>'}
+  const pz=new Map();for(const c of D.cli.values())for(const a of c.a){const r=resta(a);if(r>0){const x=pz.get(a.art)||[0,new Set()];x[0]+=r;x[1].add(c.cod);pz.set(a.art,x)}}
+  const k=norm(visQ).trim().split(/\s+/).filter(Boolean),nn=a=>pz.get(a.codice)?.[0]||0;
+  const riga=a=>{const p=pz.get(a.codice);return `<div class="row mod"><span class="t"><b>${e(a.descrizione)}</b><small>${e(a.codice)}, ${p?`${nr(p[0])} pz da ${nr(p[1].size)} client${p[1].size===1?'e':'i'}`:'nessuno in giro adesso'}</small>${a.era?`<small style="color:var(--green)">${a.era===a.tipo?'Rimesso qui':'Spostato in '+e(VIS.t.find(t=>t.tipo===a.tipo).nome)}</small>`:''}</span><select data-sposta="${e(a.codice)}" aria-label="Tipo di ${e(a.descrizione)}">${VIS.t.map(t=>`<option value="${t.tipo}" ${t.tipo===a.tipo?'selected':''}>${e(t.nome)}</option>`).join('')}</select></div>`};
+  const voce=t=>{const l=VART.filter(a=>(a.era||a.tipo)===t.tipo&&k.every(x=>norm(a.codice+' '+a.descrizione).includes(x))).sort((x,y)=>nn(y)-nn(x)||x.descrizione.localeCompare(y.descrizione)),ap=k.length?l.length>0:visAp===t.tipo;
+    return `<div class="voce"><div class="vt"><label class="sp"><input type="checkbox" data-vis="${t.tipo}" ${t.visibile?'checked':''}> ${e(t.nome)}</label><button class="btn" data-voce="${t.tipo}" aria-expanded="${ap}" ${k.length?'disabled':''}>${k.length?nr(l.length)+(l.length===1?' trovato':' trovati'):ap?'Chiudi':'Vedi '+nr(l.length)+' modelli'}</button></div>${ap?`<div class="list">${l.map(riga).join('')}</div>`:''}</div>`};
+  return `<p class="nota">La spunta decide cosa vedono autisti e agenti: tu vedi sempre tutto. Con "Vedi modelli" controlli cosa c'è dentro ogni voce e, se uno è nel posto sbagliato, lo sposti con la tendina.</p><div class="card"><h3>Attrezzature visibili</h3><input type="search" id="visq" value="${e(visQ)}" placeholder="Cerca un modello o un codice" aria-label="Cerca un modello">${VIS.t.map(voce).join('')}<p class="nota">Gli accessori restano comunque proposti all'autista durante il ritiro.</p></div><div class="card"><h3>Errori di Mexal</h3><label class="sp"><input type="checkbox" id="neg" ${VIS.n?'checked':''}> Mostra anche le quantità negative</label></div>`}
 let fu=null,pwNuova='';
 const agenti=()=>[...new Set([...D.cli.values()].map(c=>c.ag).filter(Boolean))].sort();
 function vUt(){if(!UT){sel(sb.from('profili').select('*').order('nome')).then(x=>{UT=x;if(tab==='ut')disegna()}).catch(avviso);return '<p class="nota">Carico…</p>'}
@@ -430,6 +442,7 @@ document.addEventListener('click',async v=>{
   else if(d.chiudi){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.chiudi,p_risposta:$('#ri'+d.chiudi).value});await carica();ok='Richiesta segnata come evasa.';disegna()}
   else if(d.riapri){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.riapri,p_riapri:true});await carica();ok='Richiesta riaperta.';fs='aperta';disegna()}
   else if(d.riv)await rivedi(d.riv);
+  else if(d.voce){visAp=visAp===d.voce?'':d.voce;for(const a of VART)delete a.era;disegna()}
   else if(d.fl){if(d.fl==='apri')flAp=!flAp;else{FL={...FL0};pv=q=''}mostra=60;disegna()}
   else if('lascia'in d){pre=null;vai()}
   else if(d.col){aperto=aperto===d.col?'':d.col;disegna()}
@@ -449,7 +462,7 @@ document.addEventListener('input',v=>{const t=v.target;
   if(t.id==='pdata')pre.data=t.value;
   if(t.id==='rq')rsel();
   if(t.id==='cercav'){const k=norm(t.value);$$('.scelte [data-t]').forEach(x=>x.hidden=!x.dataset.t.includes(k))}
-  if(['q','cercap','qa'].includes(t.id)){if(t.id==='q')q=t.value;else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(()=>{const p=$('#'+t.id)?.selectionStart;disegna();const n=$('#'+t.id);if(n){n.focus();n.setSelectionRange(p,p)}},180)}});
+  if(['q','cercap','qa','visq'].includes(t.id)){if(t.id==='q')q=t.value;else if(t.id==='visq'){visQ=t.value;for(const a of VART)delete a.era}else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(()=>{const p=$('#'+t.id)?.selectionStart;disegna();const n=$('#'+t.id);if(n){n.focus();n.setSelectionRange(p,p)}},180)}});
 document.addEventListener('change',async v=>{const t=v.target;try{
   if(t.dataset.file){const f=t.files[0];if(f)await apriFile(t.dataset.file,f)}
   else if(t.id==='pv'){pv=t.value;FL.loc='';mostra=60;disegna()}
@@ -461,6 +474,8 @@ document.addEventListener('change',async v=>{const t=v.target;try{
   else if(t.id==='fs'){fs=t.value;disegna()}else if(t.id==='ft'){ft=t.value;disegna()}else if(t.id==='fo'){fo=t.value;disegna()}
   else if(t.dataset.val!==undefined){const T=FF[pre.t].tolti,x=t.dataset.val,y=$('.scelte').scrollTop,k=$('#cercav')?.value||'';T[aperto]=t.checked?(T[aperto]||[]).filter(z=>z!==x):[...T[aperto]||[],x];disegna();if(k){$('#cercav').value=k;$('#cercav').dispatchEvent(new Event('input',{bubbles:true}))}$('.scelte').scrollTop=y}
   else if(t.dataset.mano){const f=FF[pre.t],x=t.dataset.mano;f.mano=t.checked?f.mano.filter(z=>z!==x):[...f.mano,x];disegna()}
+  else if(t.dataset.sposta){const a=VART.find(x=>x.codice===t.dataset.sposta),{error}=await sb.from('articoli').update({tipo:t.value}).eq('codice',a.codice);if(error){t.value=a.tipo;throw error}
+    a.era=a.era||a.tipo;a.tipo=t.value;arts=null;for(const c of D.cli.values())for(const x of c.a)if(x.art===a.codice)x.tipo=a.tipo;disegna()}
   else if(t.dataset.vis){const {error}=await sb.from('tipi').update({visibile:t.checked}).eq('tipo',t.dataset.vis);VIS=null;if(error)throw error}
   else if(t.id==='neg'){const {error}=await sb.from('impostazioni').update({valore:t.checked}).eq('chiave','mostra_negativi');VIS=null;if(error)throw error}
   else if(t.id==='uruolo')$('#uag').hidden=t.value!=='agente';
