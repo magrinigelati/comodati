@@ -95,7 +95,7 @@ option,optgroup{background:var(--surface);color:var(--ink)}
 .inst-b{flex:1;max-width:520px;margin-left:auto;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;padding:11px 14px;font-weight:700;font-size:16px;background:#ffd54a;color:#14243a;cursor:pointer}
 .inst-x{flex:none;margin-right:auto;width:42px;height:42px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:26px;line-height:1;cursor:pointer}
 body.hasinst #s-app>.dati,body.hasinst #s-login{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
-.dati{margin:26px auto 0;padding:0 14px 22px;max-width:640px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}.dati span{display:block;margin-top:8px}.dati a{display:inline-block;margin-top:4px;padding:8px 12px;color:inherit;text-decoration:none}.acc .dati{padding-bottom:0}
+.dati{margin:26px auto 0;padding:0 14px 22px;max-width:640px;text-align:center;font-size:13px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}.dati span{display:block}.dati a{position:relative;color:inherit;text-decoration:none}.dati a::after{content:"";position:absolute;inset:-6px -16px -14px}.acc .dati{padding-bottom:0}
 .instg{position:fixed;left:0;right:0;bottom:0;z-index:60;max-width:520px;margin:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.2);padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px))}
 .instg h3{margin:0 0 10px;font-size:22px}.instg ol{margin:0 0 10px;padding-left:22px;line-height:1.45}.instg li{margin-bottom:8px}.instg .ico{display:inline-block;border:1.5px solid currentColor;border-radius:5px;padding:0 5px;font-size:13px;line-height:1.3}
 .firmina{height:64px;max-width:200px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff}.media figure{margin:0}.media figcaption{font-size:13px;color:var(--muted)}
@@ -132,7 +132,7 @@ document.addEventListener('keydown',function(e){if(P&&e.key==='Escape'){e.stopPr
 <div class="inst" id="inst" hidden><button type="button" class="inst-b" id="inst-b"><span aria-hidden="true">📲</span> Installa come app</button><button type="button" class="inst-x" id="inst-x" aria-label="Chiudi">×</button></div>
 <div class="instg" id="instg" role="dialog" aria-labelledby="instg-t" hidden><h3 id="instg-t">Installa come app</h3><div id="instg-b"></div><button type="button" class="btn main full" id="instg-ok">Ho capito</button></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="tendine.js?v=23za"></script>
-<script src="app.js?v=23za"></script>
+<script src="tendine.js?v=23zb"></script>
+<script src="app.js?v=23zb"></script>
 </body>
 </html>
