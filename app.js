@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-23h',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-23i',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -314,6 +314,8 @@ async function leggiStampa(f){
   if(strane.length)throw Error(`${strane.length} righe della stampa non si leggono, quindi non carico niente. La prima: ${strane[0].slice(0,120)}`);
   return out}
 const errMag=r=>{const m=r[7]+'-'+r[8];return !(r[0]==='2'?['3-1','25-24']:['1-3','24-25','3-1','25-24']).includes(m)};
+// della stampa entrano solo le bolle dalla data scelta in poi
+function taglia(da){pre.da=da;pre.st=pre.tutte.filter(r=>r[2]>=da);pre.err=pre.st.filter(errMag);pre.righe=pre.righeT.filter(r=>r.r[2]>=da);const c=new Set(pre.righe.map(r=>r.cod));pre.nuovi=pre.nuoviT.filter(x=>c.has(x))}
 async function apriFile(t,f){
   esito='';lavoro('Leggo il file…');disegna();
   try{
@@ -325,8 +327,8 @@ async function apriFile(t,f){
       for(let i=0;i<manca.length;i+=100)for(const c of await sel(sb.from('comodati').select('cod,ragione,localita,prov,agente').in('cod',manca.slice(i,i+100)).limit(1000)))info.set(c.cod,{nome:c.ragione,loc:c.localita,prov:c.prov,ag:c.agente});
       const ag=Object.fromEntries((await sel(sb.from('agenti').select('codice,nome'))).map(a=>[a.codice,a.nome]));
       FF.stampa={tolti:{},mano:[]};
-      pre={t,st,nome:f.name,dal:date[0],al:date[date.length-1],err:st.filter(errMag),nuovi:manca.filter(c=>!info.has(c)),nomi:{},righe:rec.map((r,i)=>{const c=info.get(r[3])||{nome:'Cliente nuovo '+r[3],loc:'',prov:'',ag:ag[r[9]]||''},rit=r[0]==='2'||r[7]==='3'||r[7]==='25';
-        return Object.assign(rigaF({cod:r[3],nome:c.nome,ind:'',loc:c.loc,prov:c.prov,ag:c.ag,art:r[4],d:r[5],residuo:rit?-r[6]:r[6]}),{k:'r'+i,r,b:r[0]+'/'+r[1]+' del '+dt(r[2])})})}}
+      pre={t,tutte:st,nome:f.name,dal:date[0],al:date[date.length-1],nuoviT:manca.filter(c=>!info.has(c)),nomi:{},righeT:rec.map((r,i)=>{const c=info.get(r[3])||{nome:'Cliente nuovo '+r[3],loc:'',prov:'',ag:ag[r[9]]||''},rit=r[0]==='2'||r[7]==='3'||r[7]==='25';
+        return Object.assign(rigaF({cod:r[3],nome:c.nome,ind:'',loc:c.loc,prov:c.prov,ag:c.ag,art:r[4],d:r[5],residuo:rit?-r[6]:r[6]}),{k:'r'+i,r,b:r[0]+'/'+r[1]+' del '+dt(r[2])})})};taglia(localStorage.getItem('stampa_da')||'2025-05-01')}
     aperto=cercaP='';mostra=60;
   }catch(x){esito=`<div class="avv r"><b>File non caricato.</b> ${e(x.message||x)}</div>`}
   occupato='';vai()}
@@ -338,8 +340,8 @@ function vPre(){
     const vv=[...m.keys()].map(v=>[v,et[v]||nomeV(aperto,v)]).sort((a,b)=>aperto==='res'?a[0]-b[0]:a[1].localeCompare(b[1]));
     sc=`<div class="scelte"><div class="az" style="margin:0 0 4px"><button class="btn" data-tutti="1">Tutti</button><button class="btn" data-tutti="0">Nessuno</button></div>${vv.length>15?'<input type="search" id="cercav" placeholder="Cerca un valore" aria-label="Cerca un valore">':''}${vv.map(([v,t])=>`<label class="sp" data-t="${e(norm(t))}"><input type="checkbox" data-val="${e(v)}" ${tolti.has(v)?'':'checked'}><span>${e(t)}</span><small>${nr(m.get(v))} rig${m.get(v)===1?'a':'he'}</small></label>`).join('')}</div>`}
   return `<button class="btn" data-lascia>Annulla</button><div class="card" style="margin-top:10px"><h3>${{ferrero:'File Ferrero',generale:'File generale',stampa:'Stampa movimenti'}[pre.t]}: cosa carico?</h3>
-  ${st?`<p class="nota">${nr(pre.st.length)} righe, dal ${dt(pre.dal)} al ${dt(pre.al)}. ${pre.righe.length?`${nr(pre.righe.length)} sono più recenti del file Mexal e cambiano subito le quantità: le vedi qui sotto. Le altre vanno`:'Sono tutte già comprese nel file Mexal: non cambiano le quantità, vanno solo'} nello storico dei clienti. Le bolle già caricate non si contano due volte.</p>
-   ${pre.err.length?`<div class="avv r"><b>${pre.err.length} ${pre.err.length===1?'riga ha':'righe hanno'} il magazzino sbagliato</b> e non contano: controllale in Mexal.${pre.err.slice(0,20).map(r=>`<br>Bolla ${r[0]}/${r[1]} del ${dt(r[2])}, cliente ${e(r[3])}, ${e(r[5])}: ${r[7]?'da '+r[7]+' a '+r[8]:'magazzino incompleto'}`).join('')}${pre.err.length>20?'<br>e altre '+(pre.err.length-20)+', le trovi in Anomalie':''}</div>`:''}
+  ${st?`<p class="nota">La stampa ha ${nr(pre.tutte.length)} righe, dal ${dt(pre.dal)} al ${dt(pre.al)}.</p>${inp('sda','Carica solo le bolle dal','date',pre.da)}${!pre.st.length?'<div class="avv">Nessuna bolla da questa data in poi.</div>':`<p class="nota"><b>Ne entrano ${nr(pre.st.length)}</b>${pre.tutte.length>pre.st.length?`, ${nr(pre.tutte.length-pre.st.length)} più vecchie restano fuori`:''}. ${pre.righe.length?`${nr(pre.righe.length)} sono più recenti del file Mexal e cambiano subito le quantità: le vedi qui sotto. Le altre vanno`:'Sono tutte già comprese nel file Mexal: non cambiano le quantità, vanno solo'} nello storico dei clienti. Le bolle già caricate non si contano due volte.</p>`}
+   ${pre.err.length?`<div class="avv r"><b>${pre.err.length} ${pre.err.length===1?'riga ha':'righe hanno'} il magazzino sbagliato</b>: da controllare in Mexal, qui non si conta.${pre.err.slice(0,20).map(r=>`<br>Bolla ${r[0]}/${r[1]} del ${dt(r[2])}, cliente ${e(r[3])}, ${e(r[5])}: ${r[7]?'da '+r[7]+' a '+r[8]:'magazzino incompleto'}`).join('')}${pre.err.length>20?'<br>e altre '+(pre.err.length-20)+', le trovi in Anomalie':''}</div>`:''}
    ${pre.nuovi.length?`<div class="avv"><b>${pre.nuovi.length===1?'C\'è un cliente nuovo':'Ci sono clienti nuovi'}.</b> Nella stampa c'è solo il codice: scrivi il nome, oppure si completa da solo col prossimo file generale.</div>${pre.nuovi.map(c=>`<div class="f"><label for="u${e(c)}">Nome del cliente ${e(c)} (facoltativo)</label><input type="text" id="u${e(c)}" data-nomen="${e(c)}" value="${e(pre.nomi[c]||'')}"></div>`).join('')}`:''}`
   :pre.riv?'<p class="nota">Cambi i filtri dell\'ultimo file caricato, senza ricaricarlo.</p>':`<p class="nota">Apri una colonna e togli la spunta a quello che non vuoi. I filtri restano salvati per il prossimo file.</p>${inp('pdata','Data di estrazione da Mexal','date',pre.data)}`}
   ${st&&!pre.righe.length?'':`<div class="cols">${COL.map(([c,t])=>{const z=(F.tolti[c]||[]).length;return `<button data-col="${c}" aria-expanded="${aperto===c}" class="${z?'on':''}">${st&&c==='res'?'Quantità':t}<small>${z?(z===1?'1 valore tolto':nr(z)+' valori tolti'):'tutto'}</small></button>`}).join('')}</div>${sc}
@@ -348,7 +350,7 @@ function vPre(){
   <p class="nota">${nr(l.length)} righe dopo i filtri. Togli la spunta per lasciarne fuori una sola.</p>
   ${l.length?`<div class="list">${l.slice(0,mostra).map(r=>`<label class="row" style="cursor:pointer"><input type="checkbox" class="ck" data-mano="${e(r.k)}" ${M.has(r.k)?'':'checked'}><span class="t"><b>${e(r.d)}</b><small>${e(r.nome)}, ${e(r.loc)}${r.prov?' ('+e(r.prov)+')':''}</small><small>${e(r.ag)}${r.b?', bolla '+e(r.b):''}</small></span><span class="q" ${r.residuo<0?'style="color:var(--red)"':''}>${r.residuo}</span></label>`).join('')}</div>`:vuoto('Nessuna riga con questi filtri')}
   ${l.length>mostra?'<button class="btn full" data-altri style="margin-bottom:10px">Mostra altre</button>':''}`}
-  <div class="fondo"><span id="lav">${occupato||(st?`<b>${nr(pre.st.length-pre.err.length-pre.righe.length+n)}</b> righe da caricare`:`<b>${nr(n)}</b> righe entrano, <b>${nr(pre.righe.length-n)}</b> restano fuori`)}</span><button class="btn main" id="carica" ${(n||st)&&!occupato?'':'disabled'}>${pre.riv?'Salva i filtri':'Carica nel portale'}</button></div>`}
+  <div class="fondo"><span id="lav">${occupato||(st?`<b>${nr(pre.st.length-pre.err.length-pre.righe.length+n)}</b> righe da caricare`:`<b>${nr(n)}</b> righe entrano, <b>${nr(pre.righe.length-n)}</b> restano fuori`)}</span><button class="btn main" id="carica" ${(st?pre.st.length:n)&&!occupato?'':'disabled'}>${pre.riv?'Salva i filtri':'Carica nel portale'}</button></div>`}
 async function mandaLotto(righe){const lotto=crypto.randomUUID(),p=[];for(let i=0;i<righe.length;i+=2000)p.push(righe.slice(i,i+2000));let f=0;const uno=async()=>{for(;p.length;){const {error}=await sb.from('caricamento').insert({lotto,dati:p.shift()});if(error)throw error;lavoro(`Carico: ${nr(Math.min(righe.length,++f*2000))} righe su ${nr(righe.length)}`)}};await Promise.all([uno(),uno(),uno()]);return lotto}
 async function conferma(){
   const {entra}=calcola(),F=FF[pre.t],quale=pre.t;occupato='Preparo…';$('#carica').disabled=true;lavoro('Preparo…');
@@ -477,6 +479,7 @@ document.addEventListener('input',v=>{const t=v.target;
   if(['q','cercap','qa','visq'].includes(t.id)){if(t.id==='q')q=t.value;else if(t.id==='visq'){visQ=t.value;for(const a of VART)delete a.era}else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(()=>{const p=$('#'+t.id)?.selectionStart;disegna();const n=$('#'+t.id);if(n){n.focus();n.setSelectionRange(p,p)}},180)}});
 document.addEventListener('change',async v=>{const t=v.target;try{
   if(t.dataset.file){const f=t.files[0];if(f)await apriFile(t.dataset.file,f)}
+  else if(t.id==='sda'){if(t.value){taglia(t.value);localStorage.setItem('stampa_da',t.value);disegna()}}
   else if(t.id==='pv'){pv=t.value;FL.loc='';mostra=60;disegna()}
   else if(t.id.startsWith('fl_')){const k=t.id.slice(3);FL[k]=t.value;if(k==='tipo')FL.art='';mostra=60;disegna();$('#'+t.id)?.focus()}
   else if(t.id==='cq')mats();
