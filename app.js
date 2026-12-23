@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-23i',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-23l',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -22,8 +22,8 @@ const tieni=(k,v)=>idb('kv','put',v,k).catch(()=>{}),prendi=k=>idb('kv','get',k)
 let ME=null,D=null,CODA=[],RIC=[],EVASE=null,MIEI=[],RIT=null,ARC=null,UT=null,ANOM=null,IMP=null,OFF=false,letto=0;
 let tab='',cl=null,form=null,q='',pv='',mostra=60,ok='',okT='g',sub='da',qa='',fs='aperta',ft='',fo='data',fr={},sto={},storichi={};
 const RT={ritiro:'Ritiro da fare',riparazione:'Riparazione',sostituzione:'Sostituzione',consegna:'Consegna attrezzatura',nuovo:'Consegna a cliente nuovo',anomalia:'Anomalia da controllare'};
-const TAB={autista:[['cerca','Clienti'],['rich','Richieste'],['miei','I miei ritiri']],agente:[['cerca','I miei clienti'],['rich','Richieste']],
- admin:[['rit','Ritiri'],['rich','Richieste'],['cerca','Clienti'],['file','File'],['anom','Anomalie'],['vis','Visibilità'],['ut','Utenti']]};
+const TAB={autista:[['cerca','Clienti'],['usc','Movimenti'],['rich','Richieste'],['miei','I miei ritiri']],agente:[['cerca','I miei clienti'],['usc','Movimenti'],['rich','Richieste']],
+ admin:[['rit','Ritiri'],['rich','Richieste'],['cerca','Clienti'],['usc','Movimenti'],['file','File'],['anom','Anomalie'],['vis','Visibilità'],['ut','Utenti']]};
 const RUOLI={admin:'Ufficio (amministratore)',autista:'Autista',agente:'Agente o padroncino'};
 const ST={da_inserire:['Da inserire','o'],inserito:['Inserito in Mexal','g'],contabilizzato:['Inserito e verificato','g'],annullato:['Annullato','']};
 const adm=()=>ME.ruolo==='admin',cli=c=>D.cli.get(c);
@@ -69,7 +69,7 @@ async function carica(){
     const [el,ri,mi,rt]=await Promise.all([rpc('elenco_comodati'),rpc('elenco_richieste'),
       ME.ruolo==='autista'?sel(sb.from('ritiri').select(CAMPI).eq('autista',ME.id).order('ritirato_il',{ascending:false}).limit(100)):[],
       adm()?sel(sb.from('ritiri').select(CAMPI).eq('stato','da_inserire').order('ritirato_il',{ascending:false}).limit(1000)):null]);
-    RIC=ri;MIEI=mi;RIT=rt;ARC=EVASE=ANOM=IMP=null;storichi={};OFF=false;letto=Date.now();monta(el);
+    RIC=ri;MIEI=mi;RIT=rt;ARC=EVASE=ANOM=IMP=US=null;storichi={};OFF=false;letto=Date.now();monta(el);
     tieni('elenco',{uid:ME.id,el,il:letto});tieni('rich',ri);tieni('miei',mi);
   }catch(x){
     const c=await prendi('elenco');OFF=true;
@@ -269,6 +269,24 @@ function vRich(){
   ${x.errore?`<div class="avv r">${e(x.errore)}</div>`:''}${x.scheda?.length?`<details><summary>Scheda cliente${x.scheda_num?' n. '+x.scheda_num:''}</summary><dl class="kv">${x.scheda.map(([a,b])=>`<dt>${e(a)}</dt><dd>${e(b)}</dd>`).join('')}</dl></details>`:''}
   ${!adm()||x.locale?'':x.stato==='aperta'?`<div class="f"><label for="ri${x.id}">Risposta (facoltativa)</label><input type="text" id="ri${x.id}"></div><button class="btn main full" data-chiudi="${x.id}">Segna come evasa</button>`:`<button class="btn full" data-riapri="${x.id}">Riapri</button>`}</div>`}).join('')||(fs==='evasa'&&!EVASE?'<p class="nota">Carico…</p>':vuoto('Nessuna richiesta')))}
 
+/* ---------- uscite: cosa e' stato consegnato (o ritirato) in un giorno o in un periodo ---------- */
+let US=null,uq='',up='sett',ud='',ua='',uv='',uc=0;
+const PER={ultimo:'Ultimo giorno',sett:'Ultimi 7 giorni',mese:'Ultimi 30 giorni',date:'Scegli le date'};
+async function caricaUsc(){
+  const n=++uc,oggi=new Date(),fa=g=>iso(new Date(oggi-g*864e5));let a={p_verso:uv||null};
+  if(up==='sett')a={...a,p_dal:fa(6),p_al:iso(oggi)};else if(up==='mese')a={...a,p_dal:fa(29),p_al:iso(oggi)};else if(up==='date')a={...a,p_dal:ud,p_al:ua<ud?ud:ua};
+  try{const x=await rpc('uscite',a);if(n===uc)US=x}catch(x){if(n===uc)US={errore:senzaRete(x)?'Le uscite si vedono solo con la linea.':x.message,righe:[]}}
+  if(n===uc&&tab==='usc'&&!cl&&form===null)disegna()}
+function vUsc(){
+  if(!US)caricaUsc();
+  const k=norm(uq).trim().split(/\s+/).filter(Boolean),l=(US?.righe||[]).filter(x=>k.every(y=>norm(x.join(' ')).includes(y))),gg=new Map();
+  for(const x of l){const g=gg.get(x[0])||new Map();gg.set(x[0],g);const c=g.get(x[3])||[];g.set(x[3],c);c.push(x)}
+  const pz=v=>l.reduce((s,x)=>x[1]===v?s+x[10]:s,0),nz=(n,a,b)=>`${nr(n)} ${n===1?a:b}`,giorno=d=>new Date(d+'T12:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  return `<div class="fil due2"><label>Periodo<select id="up">${opt(PER,up)}</select></label><label>Cosa<select id="uv">${opt({'':'Consegne e ritiri',C:'Solo consegne',R:'Solo ritiri'},uv)}</select></label>${up==='date'?`<label>Dal<input type="date" id="ud" value="${e(ud)}"></label><label>Al<input type="date" id="ua" value="${e(ua)}"></label>`:''}</div>
+  <input type="search" id="uq" value="${e(uq)}" placeholder="Cliente, paese, ${ME.ruolo==='agente'?'':'agente, '}modello" aria-label="Cerca nei movimenti">
+  ${!US?'<p class="nota">Carico…</p>':US.errore?vuoto(US.errore):`<p class="nota"><b>${(n=>nr(n)+(n===1?' cliente':' clienti'))(new Set(l.map(x=>x[3])).size)}, ${[uv!=='R'&&nz(pz('C'),'pezzo consegnato','pezzi consegnati'),uv!=='C'&&nz(pz('R'),'ritirato','ritirati')].filter(Boolean).join(', ')}</b>${US.ultimo?`. Bolle caricate fino al ${dt(US.ultimo)}`:''}</p>`
+   +([...gg].map(([d,g])=>`<div class="sez">${giorno(d)}</div><div class="list">${[...g].map(([cod,r])=>{const x=r[0],t=D.cli.has(cod)?'button':'div';return `<${t} class="row" ${t==='button'?`data-cl="${e(cod)}"`:''}><span class="t"><b>${e(x[4])}</b><small>${e(x[5])}${x[6]?' ('+e(x[6])+')':''}${ME.ruolo!=='agente'&&x[7]?', agente '+e(x[7]):''}</small>${r.map(y=>`<span class="us">${bdg(y[1]==='R'?'Ritirato':'Consegnato',y[1]==='R'?'o':'g')} ${nr(y[10])} x ${e(y[9])}</span>`).join('')}</span></${t}>`}).join('')}</div>`).join('')||vuoto(US.ultimo?'Niente in questo periodo':'Non ci sono ancora dati'))}`}
+
 /* ---------- file di Mexal e stampe ---------- */
 const COL=[['prov','Provincia'],['loc','Località'],['ag','Agente'],['tipo','Tipo di attrezzatura'],['art','Modello'],['res','Residuo']];
 let pre=null,aperto='',cercaP='',esito='',arts=null,occupato='';
@@ -423,7 +441,7 @@ async function salvaUt(b){const er=m=>$('#err').textContent=m,ruolo=$('#uruolo')
   try{if(fu.id)await gestione({azione:'modifica',id:fu.id,ruolo,agenti_mexal:ag});else{const nome=$('#unome').value.trim(),username=$('#uuser').value.trim();if(!nome)throw Error('Scrivi nome e cognome.');const r=await gestione({azione:'crea',nome,username,ruolo,agenti_mexal:ag});pwNuova=mostraPw(nome,username,r.password)}UT=fu=null;vai()}catch(x){b.disabled=false;er(x.message)}}
 
 /* ---------- disegno ed eventi ---------- */
-const VISTE={cerca:vCerca,rich:vRich,miei:vMiei,rit:vRit,file:vFile,anom:vAnom,vis:vVis,ut:vUt};
+const VISTE={usc:vUsc,cerca:vCerca,rich:vRich,miei:vMiei,rit:vRit,file:vFile,anom:vAnom,vis:vVis,ut:vUt};
 function linea(){const l=$('#linea'),n=CODA.length,off=OFF||!navigator.onLine;l.hidden=!off&&!n;l.textContent=[off?`Senza linea: vedi i dati salvati${letto?' il '+dto(letto):''}.`:'',n?`${n} ${n===1?'invio aspetta':'invii aspettano'} sul telefono.`:''].filter(Boolean).join(' ')}
 function avviso(x){ok=senzaRete(x)?'Serve la linea per questa operazione.':e(x.message||x);okT='r';disegna()}
 function disegna(){
@@ -476,10 +494,11 @@ document.addEventListener('input',v=>{const t=v.target;
   if(t.id==='pdata')pre.data=t.value;
   if(t.id==='rq')rsel();
   if(t.id==='cercav'){const k=norm(t.value);$$('.scelte [data-t]').forEach(x=>x.hidden=!x.dataset.t.includes(k))}
-  if(['q','cercap','qa','visq'].includes(t.id)){if(t.id==='q')q=t.value;else if(t.id==='visq'){visQ=t.value;for(const a of VART)delete a.era}else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(()=>{const p=$('#'+t.id)?.selectionStart;disegna();const n=$('#'+t.id);if(n){n.focus();n.setSelectionRange(p,p)}},180)}});
+  if(['q','cercap','qa','visq','uq'].includes(t.id)){if(t.id==='q')q=t.value;else if(t.id==='uq')uq=t.value;else if(t.id==='visq'){visQ=t.value;for(const a of VART)delete a.era}else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(()=>{const p=$('#'+t.id)?.selectionStart;disegna();const n=$('#'+t.id);if(n){n.focus();n.setSelectionRange(p,p)}},180)}});
 document.addEventListener('change',async v=>{const t=v.target;try{
   if(t.dataset.file){const f=t.files[0];if(f)await apriFile(t.dataset.file,f)}
   else if(t.id==='sda'){if(t.value){taglia(t.value);localStorage.setItem('stampa_da',t.value);disegna()}}
+  else if(['up','uv','ud','ua'].includes(t.id)){if(t.id==='up'){up=t.value;if(up==='date'&&!ud){ua=iso(new Date());ud=ua.slice(0,8)+'01'}}else if(t.id==='uv')uv=t.value;else if(t.value){if(t.id==='ud')ud=t.value;else ua=t.value}US=null;disegna()}
   else if(t.id==='pv'){pv=t.value;FL.loc='';mostra=60;disegna()}
   else if(t.id.startsWith('fl_')){const k=t.id.slice(3);FL[k]=t.value;if(k==='tipo')FL.art='';mostra=60;disegna();$('#'+t.id)?.focus()}
   else if(t.id==='cq')mats();
