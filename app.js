@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-23p',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-23q',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -9,7 +9,7 @@ const dto=d=>d?new Date(d).toLocaleString('it-IT',{day:'2-digit',month:'2-digit'
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const nr=n=>Number(n).toLocaleString('it-IT'),bdg=(t,k='')=>`<span class="b ${k}">${t}</span>`;
-const inp=(id,t,k='text',v='')=>`<div class="f"><label for="${id}">${t}</label><input type="${k}" id="${id}" value="${e(v)}" autocomplete="off"></div>`;
+const inp=(id,t,k='text',v='')=>`<div class="f"><label for="${id}">${t}</label><input type="${k}" id="${id}" value="${e(v)}" autocomplete="off"${k==='date'?' data-vuota':''}></div>`;
 const opt=(o,v)=>Object.entries(o).map(([a,t])=>`<option value="${e(a)}" ${a===String(v)?'selected':''}>${e(t)}</option>`).join('');
 const vuoto=t=>`<div class="list vuoto">${t}</div>`;
 
@@ -88,7 +88,7 @@ const inCoda=a=>CODA.filter(x=>x.tipo==='ritiro'&&x.p.cod===a.cod&&x.p.articolo=
 const resta=a=>a.q+a.cons-a.rit-inCoda(a);
 
 /* ---------- invii: partono subito o restano sul telefono finche' torna la linea ---------- */
-let inviando=false;
+let giro=null;
 const blob=async u=>(await fetch(u)).blob();
 async function invia1(x){
   if(x.tipo==='ritiro'){
@@ -100,17 +100,21 @@ async function invia1(x){
   }else await rpc('invia_richiesta',{p:x.p});
   await idb('coda','delete',x.id);CODA=CODA.filter(c=>c.id!==x.id);
   if(x.tipo!=='ritiro'||x.p.mail_cliente)mail(x.tipo,x.id)}
-async function svuotaCoda(){
-  if(inviando||!CODA.length||!navigator.onLine)return 0;inviando=true;let n=0;
-  for(const x of [...CODA])try{await invia1(x);n++}catch(er){if(senzaRete(er))break;x.errore=er.message;await idb('coda','put',x)}
-  inviando=false;return n}
+// un giro alla volta: chi arriva mentre si sta gia' inviando entra nello stesso giro
+function svuotaCoda(){return giro||(giro=inviaTutti().finally(()=>giro=null))}
+async function inviaTutti(){
+  if(!CODA.length||!navigator.onLine)return 0;let n=0;const visti=new Set();
+  for(let x;x=CODA.find(c=>!visti.has(c.id));){visti.add(x.id);try{await invia1(x);n++}catch(er){if(senzaRete(er))break;x.errore=er.message;await idb('coda','put',x).catch(()=>{})}}
+  return n}
 async function manda(x){x.uid=ME.id;await idb('coda','put',x);CODA.push(x);await svuotaCoda();const r=CODA.find(c=>c.id===x.id);if(!r)await carica();return r?(r.errore?'errore':'linea'):'ok'}
 const mail=(tipo,id)=>sb.functions.invoke('mail-comodati',{body:{tipo,id}}).catch(()=>{});
 // la mail e' partita solo se mail_il e' pieno: se il server di posta non rispondeva si riprova alla prossima apertura
 function riprovaMail(){if(OFF)return;for(const r of MIEI)if(r.mail_cliente&&!r.mail_il)mail('ritiro',r.id);for(const r of RIC)if(!r.mail_il&&(adm()||r.utente_nome===ME.nome))mail('richiesta',r.id)}
-addEventListener('online',async()=>{if(!ME)return;const n=await svuotaCoda();await carica();if(n){ok=`Linea tornata: ${n} ${n===1?'invio partito':'invii partiti'}.`;okT='g'}if(!form)disegna();else linea()});
+addEventListener('online',async()=>{if(!ME)return;const n=await svuotaCoda();await carica();if(n){ok=`Linea tornata: ${n} ${n===1?'invio partito':'invii partiti'}.`;okT='g'}if(libero())disegna();else linea()});
+// si ridisegna da solo soltanto se nessuno sta scrivendo o compilando qualcosa
+const libero=()=>form===null&&!pre&&!fu&&!pwNuova&&!document.activeElement?.matches('input,textarea')&&!document.querySelector('.tn-p,.tn-f');
 addEventListener('offline',()=>{if(ME)linea()});
-document.addEventListener('visibilitychange',async()=>{if(document.hidden||!ME||form||pre||Date.now()-letto<6e5||!navigator.onLine)return;await svuotaCoda();await carica();disegna()});
+document.addEventListener('visibilitychange',async()=>{if(document.hidden||!ME||!libero()||Date.now()-letto<6e5||!navigator.onLine)return;await svuotaCoda();await carica();if(libero())disegna()});
 
 /* ---------- clienti ---------- */
 const pezzi=c=>c.a.filter(a=>a.tipo!=='accessorio').reduce((s,a)=>s+Math.max(0,resta(a)),0);
@@ -160,9 +164,9 @@ function annoScorso(l){const da=iso(new Date(Date.now()-425*864e5)),m=new Map();
   return [...m.values()].filter(v=>v.n>0).map(v=>v.n>1?`${v.n} x ${v.d}`:v.d)}
 
 /* ---------- ritiro ---------- */
-let foto=[],tratto=false;
+let foto=[],tratto=false,fc=null,fa=null;                         // cliente e banco fissati quando si apre il modulo
 function vRitiro(){
-  const c=cl?cli(cl):null,a=c&&c.a[form],max=a?resta(a):1,acc=c?[...c.a,...c.nas].filter(x=>x.tipo==='accessorio'&&resta(x)>0):[];
+  const c=fc,a=fa,max=a?resta(a):1,acc=c?[...c.a,...c.nas].filter(x=>x.tipo==='accessorio'&&resta(x)>0):[];
   return `<button class="btn" data-annulla>Annulla</button><div class="card" style="margin-top:10px"><h3>${a?'Ritiro '+e(a.d):'Ritiro fuori elenco'}</h3><p class="nota">${c?e(c.nome)+', '+e(a?a.ind+' ':'')+e(c.loc):'Cliente non presente nel file di Mexal'}</p>
   ${c?'':inp('cnome','Nome del locale')+inp('cloc','Paese')}${a?'':inp('cdesc','Modello o descrizione del banco')}
   ${max>1?`<div class="f"><label for="cq">Quanti ne ritiri</label><select id="cq">${Array.from({length:Math.min(max,50)},(_,i)=>`<option>${i+1}</option>`).join('')}</select></div>`:''}
@@ -182,7 +186,7 @@ function firma(){const c=$('#firma'),x=c.getContext('2d');c.width=c.clientWidth*
 const mostraFoto=()=>$('#vfoto').innerHTML=foto.map((f,i)=>`<button type="button" data-tfoto="${i}" aria-label="Togli la foto ${i+1}"><img class="mini" src="${f}" alt="Foto ${i+1}"></button>`).join('')+(foto.length?'<small class="nota">tocca una foto per toglierla</small>':'');
 const riduci=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const k=document.createElement('canvas'),s=Math.min(1,1400/Math.max(i.width,i.height));k.width=i.width*s;k.height=i.height*s;k.getContext('2d').drawImage(i,0,0,k.width,k.height);URL.revokeObjectURL(u);ok(k.toDataURL('image/jpeg',.72))};i.onerror=no;i.src=u});
 async function inviaRitiro(b){
-  const c=cl?cli(cl):null,a=c&&c.a[form],n=+($('#cq')?.value||1),mat=[],er=m=>{$('#err').textContent=m},v=i=>$('#'+i)?.value.trim()||'';
+  const c=fc,a=fa,n=+($('#cq')?.value||1),mat=[],er=m=>{$('#err').textContent=m},v=i=>$('#'+i)?.value.trim()||'';
   if(!c&&!(v('cnome')&&v('cloc')))return er('Scrivi il nome del locale e il paese.');if(!a&&!v('cdesc'))return er('Scrivi il modello del banco.');
   for(let i=0;i<n;i++){if(!v('mat'+i)&&!$('#ill'+i).checked)return er('Scrivi la matricola o spunta "Illeggibile".');mat.push(v('mat'+i).toUpperCase()||'Illeggibile')}
   if(!foto.length)return er('Manca la foto del banco.');
@@ -230,7 +234,7 @@ const scheda=()=>SK.map(([t,c])=>`<div class="sez">${t}</div><div class="g2">${c
  +`<div class="sez">Attrezzatura richiesta</div>${AT.map(([t,v])=>`<div class="f"><span class="l">${t}</span><div class="pil">${v.map(x=>`<label><input type="checkbox" data-ratt="${e(t+' '+x)}"><span>${x}</span></label>`).join('')}</div><input type="text" data-altro="${e(t)}" maxlength="120" placeholder="Altro: scrivi modello o misura" aria-label="${e(t)}, altro" style="margin-top:8px"></div>`).join('')}${inp('n_vert','Espositore verticale, tipo')}${inp('raltro','Altra attrezzatura')}${inp('n_ora','Ora consigliata per la consegna')}`;
 const vRichN=()=>`<button class="btn" data-annulla>Annulla</button><div class="card" style="margin-top:10px"><h3>Nuova richiesta</h3>
   <div class="f"><label for="rt">Cosa serve</label><select id="rt">${opt(RT,fr.tipo)}</select></div><div id="rcli"></div><div id="rdyn"></div>
-  ${inp('rper','Per quando (facoltativo)','date').replace('<input','<input data-vuota')}<div class="f"><label for="note">Nota</label><textarea id="note" rows="3"></textarea></div>
+  ${inp('rper','Per quando (facoltativo)','date')}<div class="f"><label for="note">Nota</label><textarea id="note" rows="3"></textarea></div>
   <p class="nota">Arriva anche per mail all'ufficio.</p><p class="err" id="err" role="alert"></p><button class="btn main full" id="inviaS">Invia la richiesta</button></div>`;
 // scelta del cliente: si scrive un pezzo del nome e si sceglie dalla tendina
 function rcli(){if(fr.tipo==='nuovo')return $('#rcli').innerHTML='';const c=cli(fr.cod);
@@ -259,7 +263,7 @@ async function inviaRich(b){
   b.disabled=true;er('');let s;try{s=await manda({id,tipo:'richiesta',p})}catch(x){b.disabled=false;return er('Non riesco a salvare sul telefono: '+x.message)}
   ok={ok:'Richiesta inviata, arriva anche per mail all\'ufficio.',linea:'Richiesta salvata sul telefono. Parte da sola appena torna la linea.',errore:'La richiesta è salvata sul telefono ma non è partita: guarda sotto.'}[s];okT=s==='errore'?'r':'g';form=cl=null;tab='rich';fs='aperta';ft='';fo='data';vai()}
 function vRich(){
-  if(fs==='evasa'&&!EVASE)rpc('elenco_richieste',{p_evase:true}).then(x=>{EVASE=x;if(tab==='rich')disegna()}).catch(avviso);
+  if(fs==='evasa'&&!EVASE)rpc('elenco_richieste',{p_evase:true}).then(x=>{EVASE=x;if(tab==='rich'&&form===null&&!cl)disegna()}).catch(avviso);
   const l=(fs==='aperta'?daCoda('richiesta').map(x=>({...x,ragione:x.ragione||cli(x.cod)?.nome||'',localita:x.localita||cli(x.cod)?.loc||'',prov:x.prov||'',agente:cli(x.cod)?.ag||'',utente_nome:ME.nome,creata_il:null})).concat(RIC):EVASE||[]).filter(x=>!ft||x.tipo===ft);
   const k={data:()=>'',agente:x=>x.agente||'zz',zona:x=>x.prov+' '+x.localita}[fo];if(fo!=='data')l.sort((a,b)=>k(a).localeCompare(k(b))||String(b.creata_il).localeCompare(String(a.creata_il)));let g='';
   return `<button class="btn main full" style="margin-top:0" data-form="rich">Nuova richiesta</button>
@@ -284,7 +288,7 @@ function vUsc(){
   const pz=v=>l.reduce((s,x)=>x[1]===v?s+x[10]:s,0),nz=(n,a,b)=>`${nr(n)} ${n===1?a:b}`,giorno=d=>new Date(d+'T12:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   return `<div class="fil due2"><label>Periodo<select id="up">${opt(PER,up)}</select></label><label>Cosa<select id="uv">${opt({'':'Consegne e ritiri',C:'Solo consegne',R:'Solo ritiri'},uv)}</select></label>${up==='date'?`<label>Dal<input type="date" id="ud" value="${e(ud)}"></label><label>Al<input type="date" id="ua" value="${e(ua)}"></label>`:''}</div>
   <input type="search" id="uq" value="${e(uq)}" placeholder="Cliente, paese, ${ME.ruolo==='agente'?'':'agente, '}modello" aria-label="Cerca nei movimenti">
-  ${!US?'<p class="nota">Carico…</p>':US.errore?vuoto(US.errore):`<p class="nota"><b>${(n=>nr(n)+(n===1?' cliente':' clienti'))(new Set(l.map(x=>x[3])).size)}, ${[uv!=='R'&&nz(pz('C'),'pezzo consegnato','pezzi consegnati'),uv!=='C'&&nz(pz('R'),'ritirato','ritirati')].filter(Boolean).join(', ')}</b>${US.ultimo?`. Bolle caricate fino al ${dt(US.ultimo)}`:''}</p>`
+  ${!US?'<p class="nota">Carico…</p>':US.errore?vuoto(e(US.errore)):`<p class="nota"><b>${(n=>nr(n)+(n===1?' cliente':' clienti'))(new Set(l.map(x=>x[3])).size)}, ${[uv!=='R'&&nz(pz('C'),'pezzo consegnato','pezzi consegnati'),uv!=='C'&&nz(pz('R'),'ritirato','ritirati')].filter(Boolean).join(', ')}</b>${US.ultimo?`. Bolle caricate fino al ${dt(US.ultimo)}`:''}</p>`
    +([...gg].map(([d,g])=>`<div class="sez">${giorno(d)}</div><div class="list">${[...g].map(([cod,r])=>{const x=r[0],t=D.cli.has(cod)?'button':'div';return `<${t} class="row" ${t==='button'?`data-cl="${e(cod)}"`:''}><span class="t"><b>${e(x[4])}</b><small>${e(x[5])}${x[6]?' ('+e(x[6])+')':''}${ME.ruolo!=='agente'&&x[7]?', agente '+e(x[7]):''}</small>${r.map(y=>`<span class="us">${bdg(y[1]==='R'?'Ritirato':'Consegnato',y[1]==='R'?'o':'g')} ${nr(y[10])} x ${e(y[9])}</span>`).join('')}</span></${t}>`}).join('')}</div>`).join('')||vuoto(US.ultimo?'Niente in questo periodo':'Non ci sono ancora dati'))}`}
 
 /* ---------- file di Mexal e stampe ---------- */
@@ -371,21 +375,21 @@ function vPre(){
   <div class="fondo"><span id="lav">${occupato||(st?`<b>${nr(pre.st.length-pre.err.length-pre.righe.length+n)}</b> righe da caricare`:`<b>${nr(n)}</b> righe entrano, <b>${nr(pre.righe.length-n)}</b> restano fuori`)}</span><button class="btn main" id="carica" ${(st?pre.st.length:n)&&!occupato?'':'disabled'}>${pre.riv?'Salva i filtri':'Carica nel portale'}</button></div>`}
 async function mandaLotto(righe){const lotto=crypto.randomUUID(),p=[];for(let i=0;i<righe.length;i+=2000)p.push(righe.slice(i,i+2000));let f=0;const uno=async()=>{for(;p.length;){const {error}=await sb.from('caricamento').insert({lotto,dati:p.shift()});if(error)throw error;lavoro(`Carico: ${nr(Math.min(righe.length,++f*2000))} righe su ${nr(righe.length)}`)}};await Promise.all([uno(),uno(),uno()]);return lotto}
 async function conferma(){
-  const {entra}=calcola(),F=FF[pre.t],quale=pre.t;occupato='Preparo…';$('#carica').disabled=true;lavoro('Preparo…');
+  const P=pre,{entra}=calcola(),F=FF[P.t],quale=P.t;occupato='Preparo…';$('#carica').disabled=true;lavoro('Preparo…');
   try{
-    if(pre.riv){const n=await rpc('salva_filtri',{p_fonte:quale,p_filtri:F});esito=`<div class="avv g"><b>Filtri salvati.</b> ${nr(n)} righe visibili nel portale.</div>`}
+    if(P.riv){const n=await rpc('salva_filtri',{p_fonte:quale,p_filtri:F});esito=`<div class="avv g"><b>Filtri salvati.</b> ${nr(n)} righe visibili nel portale.</div>`}
     else if(quale==='stampa'){
-      const fuori=new Set(pre.righe.filter(r=>!entra(r)).map(r=>r.r)),lotto=await mandaLotto(pre.st.map(r=>fuori.has(r)?[...r.slice(0,10),true]:r));lavoro('Aggiorno il portale…');
-      const x=await rpc('applica_stampa',{p_lotto:lotto,p_nomi:pre.nomi});
+      const fuori=new Set(P.righe.filter(r=>!entra(r)).map(r=>r.r)),lotto=await mandaLotto(P.st.map(r=>fuori.has(r)?[...r.slice(0,10),true]:r));lavoro('Aggiorno il portale…');
+      const x=await rpc('applica_stampa',{p_lotto:lotto,p_nomi:P.nomi});
       esito=`<div class="avv g"><b>${nr(x.nuove)} righe nuove caricate</b>${x.gia_caricate?`, ${nr(x.gia_caricate)} c'erano già`:''}. ${x.in_attesa?`${nr(x.in_attesa)} cambiano le quantità in attesa del prossimo file.`:'Le quantità non cambiano.'}</div>${x.confermati?`<div class="avv g"><b>${x.confermati} ritiri verificati</b> col numero di bolla.</div>`:''}${x.gia_in_mexal?`<div class="avv"><b>${x.gia_in_mexal} da controllare in Ritiri.</b> In Mexal c'è già una bolla: dimmi se è quel ritiro.</div>`:''}${x.errori?`<div class="avv r"><b>${x.errori} righe con magazzino sbagliato</b>: le trovi in Anomalie.</div>`:''}`}
     else{
       const estr=$('#pdata').value;if(!estr)throw Error('Metti la data di estrazione.');
-      const lotto=pre.lotto||(pre.lotto=await mandaLotto(pre.righe.map(r=>[r.cod,r.nome,r.ind,r.loc,r.prov,r.tel,r.ag,r.art,r.d,r.mov,r.resa,r.residuo])));lavoro('Aggiorno il portale…');
-      const a={p_lotto:lotto,p_fonte:quale,p_estratto:estr,p_nome:pre.nome,p_filtri:F};let x;
+      const lotto=P.lotto||(P.lotto=await mandaLotto(P.righe.map(r=>[r.cod,r.nome,r.ind,r.loc,r.prov,r.tel,r.ag,r.art,r.d,r.mov,r.resa,r.residuo])));lavoro('Aggiorno il portale…');
+      const a={p_lotto:lotto,p_fonte:quale,p_estratto:estr,p_nome:P.nome,p_filtri:F};let x;
       try{x=await rpc('applica_file',a)}catch(er){if(!/più vecchio|incompleto/.test(er.message)||!await chiedi(er.message+'. Carico lo stesso?'))throw er;x=await rpc('applica_file',{...a,p_forza:true})}
       esito=`<div class="avv g"><b>${nr(x.entrate)} righe caricate</b>, ${nr(x.righe-x.entrate)} lasciate fuori dai filtri.</div>${x.confermati?`<div class="avv g"><b>${x.confermati} ritiri confermati</b> e segnati come verificati.</div>`:''}${x.non_scaricati?`<div class="avv r"><b>${x.non_scaricati} non scaricati da Mexal.</b> Sono tornati in Da inserire con l'avviso.</div>`:''}${x.gia_in_mexal?`<div class="avv"><b>${x.gia_in_mexal} da controllare in Ritiri.</b> Mexal mostra già una resa: dimmi se è quel ritiro.</div>`:''}`}
     pre=null;occupato='';arts=null;await carica();vai();
-  }catch(x){occupato='';$('#carica').disabled=false;lavoro('');$('#lav').innerHTML=`<span style="color:var(--red)">${e(x.message||x)}</span>`}}
+  }catch(x){occupato='';if(!$('#carica'))return avviso(x);$('#carica').disabled=false;lavoro('');$('#lav').innerHTML=`<span style="color:var(--red)">${e(x.message||x)}</span>`}}
 async function rivedi(t){lavoro('Leggo le righe…');try{const x=await rpc('righe_file',{p_fonte:t}),v=(await sel(sb.from('impostazioni').select('valore').eq('chiave','filtri_'+t).maybeSingle())).valore;
   FF[t]={tolti:{...v.tolti},mano:[...v.mano]};pre={t,riv:1,righe:x.righe.map(([cod,nome,ind,loc,prov,tel,ag,art,d,mov,resa,residuo,tipo])=>rigaF({cod,nome,ind,loc,prov,tel,ag,art,d,mov,resa,residuo,tipo}))};aperto=cercaP='';mostra=60;occupato='';vai()}catch(x){occupato='';avviso(x)}}
 function vFile(){
@@ -478,12 +482,13 @@ const pulito=async()=>form===null||chiedi('Lasci la scheda senza inviarla?','Sì
 document.addEventListener('click',async v=>{
   const b=v.target.closest('button');if(!b||!ME)return;const d=b.dataset;
   try{
+  if(pre&&occupato&&(d.tab||'lascia'in d))return;                 // caricamento in corso: si aspetta la fine
   if(d.tab){if(!await pulito())return;tab=d.tab;cl=form=pre=fu=null;pwNuova='';esito='';mostra=60;vai();if(!RIT&&adm())RIT=[]}
   else if('altri'in d){mostra+=100;disegna()}
   else if(d.cl){cl=d.cl;vai()}
   else if('back'in d){cl=null;vai()}
   else if('annulla'in d){if(!await pulito())return;form=null;vai()}
-  else if(d.form){form=/^\d+$/.test(d.form)?+d.form:d.form;if(form==='rich')fr={tipo:'ritiro',cod:cl||''};vai()}
+  else if(d.form){form=/^\d+$/.test(d.form)?+d.form:d.form;fc=cl?cli(cl):null;fa=typeof form==='number'?fc.a[form]:null;if(form==='rich')fr={tipo:'ritiro',cod:cl||''};vai()}
   else if('cambia'in d){fr.cod='';rcli();rdyn()}
   else if(d.tfoto){foto.splice(+d.tfoto,1);mostraFoto()}
   else if(b.id==='inviaR')await inviaRitiro(b);
@@ -525,7 +530,7 @@ document.addEventListener('change',async v=>{const t=v.target;try{
   else if(['up','uv','ud','ua'].includes(t.id)){if(t.id==='up'){up=t.value;if(up==='date'&&!ud){ua=iso(new Date());ud=ua.slice(0,8)+'01'}}else if(t.id==='uv')uv=t.value;else if(t.value){if(t.id==='ud')ud=t.value;else ua=t.value}US=null;disegna()}
   else if(['aco','aag','apr'].includes(t.id)){if(t.id==='aco')aco=t.value;else if(t.id==='aag')aag=t.value;else apr=t.value;disegna()}
   else if(t.id==='pv'){pv=t.value;FL.loc='';mostra=60;disegna()}
-  else if(t.id.startsWith('fl_')){const k=t.id.slice(3);FL[k]=t.value;if(k==='tipo')FL.art='';mostra=60;disegna();$('#'+t.id)?.focus()}
+  else if(t.id.startsWith('fl_')){const k=t.id.slice(3);FL[k]=t.value;if(k==='tipo')FL.art='';mostra=60;disegna()}
   else if(t.id==='cq')mats();
   else if(t.id==='rt'){fr.tipo=t.value;rcli();rdyn()}
   else if(t.id==='rc'){fr.cod=t.value;rcli();rdyn()}

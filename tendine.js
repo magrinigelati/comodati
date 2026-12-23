@@ -32,7 +32,9 @@ function posto(){if(!ap)return;const {btn,pan,alta}=ap;if(!btn.isConnected)retur
   pan.style.width=w+'px';pan.style.maxHeight=max+'px';pan.style.left=scrollX+Math.max(8,Math.min(r.left,W-w-8))+'px';
   pan.style.top=scrollY+(su?Math.max(-scrollY,r.top-pan.offsetHeight-4):r.bottom+4)+'px'}
 function apri(campo,btn,pan,alta){chiudi();ap={campo,btn,pan,alta};btn.setAttribute('aria-expanded','true');document.body.append(pan);posto()}
-function manda(campo){for(const t of ['input','change'])campo.dispatchEvent(new Event(t,{bubbles:true}))}
+function manda(campo){for(const t of ['input','change'])campo.dispatchEvent(new Event(t,{bubbles:true}));
+  // se la pagina si e' ridisegnata il fuoco torna sulla tendina nuova, utile da tastiera
+  requestAnimationFrame(()=>{const a=document.activeElement;if(campo.id&&(!a||a===document.body))document.getElementById(campo.id+'-tn')?.focus({preventScroll:true})})}
 const nome=c=>{const l=c.getAttribute('aria-label');if(l)return l;const x=c.labels&&c.labels[0];return x?[...x.childNodes].filter(n=>n.nodeType===3).map(n=>n.data).join(' ').trim():''};
 
 function lista(s,b){
