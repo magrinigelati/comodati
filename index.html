@@ -104,7 +104,7 @@ body.hasinst #s-app>.dati,body.hasinst #s-login{padding-bottom:calc(84px + env(s
 <script>
 /* Privacy e cookie: si apre sopra il portale, senza uscirne. "Torna al portale" e il tasto indietro del telefono la chiudono e si resta dov'eri */
 (function(){let P=null;
-document.addEventListener('click',function(e){const a=e.target.closest&&e.target.closest('.dati a[href*="privacy-portali"]');if(!a||P||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();e.stopPropagation();
+document.addEventListener('click',function(e){const a=e.target.closest&&e.target.closest('.dati a[href*="/privacy-"]');if(!a||P||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();e.stopPropagation();
   // la pagina prende i colori del portale: tema chiaro, scuro o delle feste
   const S=getComputedStyle(document.documentElement),v=function(){for(const n of arguments){const x=S.getPropertyValue('--'+n).trim();if(x)return x}return ''},testa=document.querySelector('header.top,header.band'),capo=v('head','band'),
    sf=testa?getComputedStyle(testa).backgroundImage:'none',fondo=S.colorScheme==='dark'?v('bg'):'color-mix(in srgb,'+v('acc','accent')+' 12%,'+v('bg')+')';
@@ -120,7 +120,7 @@ document.addEventListener('keydown',function(e){if(P&&e.key==='Escape'){e.stopPr
 <section id="s-login" class="acc" hidden><form id="f-login" class="card" novalidate><h1>Comodati Magrini</h1><p class="nota">Entra con il tuo nome utente.</p>
 <div class="f"><label for="l-user">Nome utente</label><input type="text" id="l-user" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
 <div class="f"><label for="l-pass">Password</label><input type="password" id="l-pass" autocomplete="current-password" required></div>
-<p class="err" id="l-msg" role="alert"></p><button class="btn main full">Entra</button><p class="nota">Password dimenticata? Chiama l'ufficio al <a href="tel:+390858941066" style="color:var(--accent);font-weight:600;white-space:nowrap">085 8941066</a>: ti diamo una password provvisoria, da cambiare al primo accesso.</p><footer class="dati"><b>Magrini R. &amp; Ceci G. snc</b><br>Sede legale: Via Norvegia, 5 - 64026 Roseto degli Abruzzi (TE)<br>P.IVA e C.F. 00257660670<br>Tel. 085&nbsp;8941066 - info@magrinigelati.it<br>PEC magrinigelati@pec.it - www.magrinigelati.it<span>Portale riservato ad agenti, autisti e ufficio</span><a href="https://www.magrinigelati.it/privacy-portali.html" target="_blank" rel="noopener">Informativa privacy</a></footer></form></section>
+<p class="err" id="l-msg" role="alert"></p><button class="btn main full">Entra</button><p class="nota">Password dimenticata? Chiama l'ufficio al <a href="tel:+390858941066" style="color:var(--accent);font-weight:600;white-space:nowrap">085 8941066</a>: ti diamo una password provvisoria, da cambiare al primo accesso.</p><footer class="dati"><b>Magrini R. &amp; Ceci G. snc</b><br>Sede legale: Via Norvegia, 5 - 64026 Roseto degli Abruzzi (TE)<br>P.IVA e C.F. 00257660670<br>Tel. 085&nbsp;8941066 - info@magrinigelati.it<br>PEC magrinigelati@pec.it - www.magrinigelati.it<span>Portale riservato ad agenti, autisti e ufficio</span><a href="https://www.magrinigelati.it/privacy-comodati.html" target="_blank" rel="noopener">Informativa privacy</a></footer></form></section>
 <section id="s-pass" class="acc" hidden><form id="f-pass" class="card" novalidate><h1>Nuova password</h1><p class="nota">Almeno 8 caratteri.</p>
 <div class="f"><label for="p1">Nuova password</label><input type="password" id="p1" autocomplete="new-password" minlength="8" required></div>
 <div class="f"><label for="p2">Ripeti la password</label><input type="password" id="p2" autocomplete="new-password" minlength="8" required></div>
@@ -129,11 +129,11 @@ document.addEventListener('keydown',function(e){if(P&&e.key==='Escape'){e.stopPr
 <header class="top"><div class="r"><h1>Comodati Magrini</h1><button class="chi" id="chi" aria-expanded="false"></button></div><nav class="tabs" id="tabs" role="tablist"></nav></header>
 <div class="menu" id="menu" hidden><button class="btn" id="aggiorna">Aggiorna i dati</button><button class="btn" id="cambiapw">Cambia password</button><button class="btn" id="esci">Esci</button></div>
 <div class="linea" id="linea" role="status" hidden></div>
-<main id="m"></main><footer class="dati"><b>Magrini R. &amp; Ceci G. snc</b><br>Sede legale: Via Norvegia, 5 - 64026 Roseto degli Abruzzi (TE)<br>P.IVA e C.F. 00257660670<br>Tel. 085&nbsp;8941066 - info@magrinigelati.it<br>PEC magrinigelati@pec.it - www.magrinigelati.it<span>Portale riservato ad agenti, autisti e ufficio</span><a href="https://www.magrinigelati.it/privacy-portali.html" target="_blank" rel="noopener">Informativa privacy</a></footer></div>
+<main id="m"></main><footer class="dati"><b>Magrini R. &amp; Ceci G. snc</b><br>Sede legale: Via Norvegia, 5 - 64026 Roseto degli Abruzzi (TE)<br>P.IVA e C.F. 00257660670<br>Tel. 085&nbsp;8941066 - info@magrinigelati.it<br>PEC magrinigelati@pec.it - www.magrinigelati.it<span>Portale riservato ad agenti, autisti e ufficio</span><a href="https://www.magrinigelati.it/privacy-comodati.html" target="_blank" rel="noopener">Informativa privacy</a></footer></div>
 <div class="inst" id="inst" hidden><button type="button" class="inst-b" id="inst-b"><span aria-hidden="true">📲</span> Installa come app</button><button type="button" class="inst-x" id="inst-x" aria-label="Chiudi">×</button></div>
 <div class="instg" id="instg" role="dialog" aria-labelledby="instg-t" hidden><h3 id="instg-t">Installa come app</h3><div id="instg-b"></div><button type="button" class="btn main full" id="instg-ok">Ho capito</button></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="tendine.js?v=23zc"></script>
-<script src="app.js?v=23zc"></script>
+<script src="tendine.js?v=23zd"></script>
+<script src="app.js?v=23zd"></script>
 </body>
 </html>
