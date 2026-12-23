@@ -94,7 +94,8 @@ option,optgroup{background:var(--surface);color:var(--ink)}
 .inst{position:fixed;left:0;right:0;bottom:0;z-index:7;display:flex;align-items:center;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px)) 12px;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 14px rgba(0,0,0,.08)}
 .inst-b{flex:1;max-width:520px;margin-left:auto;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;padding:11px 14px;font-weight:700;font-size:16px;background:#ffd54a;color:#14243a;cursor:pointer}
 .inst-x{flex:none;margin-right:auto;width:42px;height:42px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:26px;line-height:1;cursor:pointer}
-body.hasinst main,body.hasinst #s-login{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+body.hasinst #s-app>.dati,body.hasinst #s-login{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+.dati{margin:26px auto 0;padding:0 14px 22px;max-width:640px;text-align:center;font-size:12px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}.dati a{color:inherit;text-decoration:underline}.acc .dati{padding-bottom:0}
 .instg{position:fixed;left:0;right:0;bottom:0;z-index:60;max-width:520px;margin:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.2);padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px))}
 .instg h3{margin:0 0 10px;font-size:22px}.instg ol{margin:0 0 10px;padding-left:22px;line-height:1.45}.instg li{margin-bottom:8px}.instg .ico{display:inline-block;border:1.5px solid currentColor;border-radius:5px;padding:0 5px;font-size:13px;line-height:1.3}
 .firmina{height:64px;max-width:200px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff}.media figure{margin:0}.media figcaption{font-size:13px;color:var(--muted)}
@@ -104,7 +105,7 @@ body.hasinst main,body.hasinst #s-login{padding-bottom:calc(84px + env(safe-area
 <section id="s-login" class="acc" hidden><form id="f-login" class="card" novalidate><h1>Comodati Magrini</h1><p class="nota">Entra con il tuo nome utente.</p>
 <div class="f"><label for="l-user">Nome utente</label><input type="text" id="l-user" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
 <div class="f"><label for="l-pass">Password</label><input type="password" id="l-pass" autocomplete="current-password" required></div>
-<p class="err" id="l-msg" role="alert"></p><button class="btn main full">Entra</button><p class="nota">Password dimenticata? Chiama l'ufficio al <a href="tel:+390858941066" style="color:var(--accent);font-weight:600;white-space:nowrap">085 8941066</a>: ti diamo una password provvisoria, da cambiare al primo accesso.</p></form></section>
+<p class="err" id="l-msg" role="alert"></p><button class="btn main full">Entra</button><p class="nota">Password dimenticata? Chiama l'ufficio al <a href="tel:+390858941066" style="color:var(--accent);font-weight:600;white-space:nowrap">085 8941066</a>: ti diamo una password provvisoria, da cambiare al primo accesso.</p><footer class="dati">Magrini R. &amp; Ceci G. snc · Via Norvegia 5, 64026 Roseto degli Abruzzi (TE)<br>P.IVA, C.F. e n. Registro Imprese 00257660670 · REA&nbsp;TE-70091<br>PEC magrinigelati@pec.it · <a href="https://www.magrinigelati.it/privacy-portali.html" target="_blank" rel="noopener">Privacy e cookie</a></footer></form></section>
 <section id="s-pass" class="acc" hidden><form id="f-pass" class="card" novalidate><h1>Nuova password</h1><p class="nota">Almeno 8 caratteri.</p>
 <div class="f"><label for="p1">Nuova password</label><input type="password" id="p1" autocomplete="new-password" minlength="8" required></div>
 <div class="f"><label for="p2">Ripeti la password</label><input type="password" id="p2" autocomplete="new-password" minlength="8" required></div>
@@ -113,11 +114,11 @@ body.hasinst main,body.hasinst #s-login{padding-bottom:calc(84px + env(safe-area
 <header class="top"><div class="r"><h1>Comodati Magrini</h1><button class="chi" id="chi" aria-expanded="false"></button></div><nav class="tabs" id="tabs" role="tablist"></nav></header>
 <div class="menu" id="menu" hidden><button class="btn" id="aggiorna">Aggiorna i dati</button><button class="btn" id="cambiapw">Cambia password</button><button class="btn" id="esci">Esci</button></div>
 <div class="linea" id="linea" role="status" hidden></div>
-<main id="m"></main></div>
+<main id="m"></main><footer class="dati">Magrini R. &amp; Ceci G. snc · Via Norvegia 5, 64026 Roseto degli Abruzzi (TE)<br>P.IVA, C.F. e n. Registro Imprese 00257660670 · REA&nbsp;TE-70091<br>PEC magrinigelati@pec.it · <a href="https://www.magrinigelati.it/privacy-portali.html" target="_blank" rel="noopener">Privacy e cookie</a></footer></div>
 <div class="inst" id="inst" hidden><button type="button" class="inst-b" id="inst-b"><span aria-hidden="true">📲</span> Installa come app</button><button type="button" class="inst-x" id="inst-x" aria-label="Chiudi">×</button></div>
 <div class="instg" id="instg" role="dialog" aria-labelledby="instg-t" hidden><h3 id="instg-t">Installa come app</h3><div id="instg-b"></div><button type="button" class="btn main full" id="instg-ok">Ho capito</button></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="tendine.js?v=23u"></script>
-<script src="app.js?v=23u"></script>
+<script src="tendine.js?v=23v"></script>
+<script src="app.js?v=23v"></script>
 </body>
 </html>
