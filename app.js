@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-23q',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-23r',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -77,7 +77,7 @@ async function carica(){
     else monta({clienti:[],righe:[],tipi:{}});
     if(!senzaRete(x)){ok='I dati non si sono caricati: '+e(x.message||x);okT='r'}
   }}
-const CAMPI='id,autista,autista_nome,fonte,cod,ragione,localita,indirizzo,articolo,descrizione,quantita,matricole,accessori,note,foto,firma_nome,mail_cliente,mail_il,fuori_elenco,ritirato_il,stato,avviso,bolla,inserito_il,contabilizzato_il';
+const CAMPI='id,autista,autista_nome,fonte,cod,ragione,localita,indirizzo,articolo,descrizione,quantita,matricole,accessori,note,foto,firma_nome,mail_cliente,mail_il,fuori_elenco,ritirato_il,ricevuta_num,ricevuta_anno,stato,avviso,bolla,inserito_il,contabilizzato_il';
 function monta(el){
   const m=new Map();for(const [cod,nome,ind,loc,prov,tel,ag] of el.clienti)m.set(cod,{cod,nome,ind,loc,prov,tel,ag,a:[],nas:[]});
   // ved=false: accessorio nascosto dall'ufficio, l'autista lo trova solo nella scheda di ritiro
@@ -164,7 +164,7 @@ function annoScorso(l){const da=iso(new Date(Date.now()-425*864e5)),m=new Map();
   return [...m.values()].filter(v=>v.n>0).map(v=>v.n>1?`${v.n} x ${v.d}`:v.d)}
 
 /* ---------- ritiro ---------- */
-let foto=[],tratto=false,fc=null,fa=null;                         // cliente e banco fissati quando si apre il modulo
+let foto=[],rifirma=false,fc=null,fa=null;                         // cliente e banco fissati quando si apre il modulo
 function vRitiro(){
   const c=fc,a=fa,max=a?resta(a):1,acc=c?[...c.a,...c.nas].filter(x=>x.tipo==='accessorio'&&resta(x)>0):[];
   return `<button class="btn" data-annulla>Annulla</button><div class="card" style="margin-top:10px"><h3>${a?'Ritiro '+e(a.d):'Ritiro fuori elenco'}</h3><p class="nota">${c?e(c.nome)+', '+e(a?a.ind+' ':'')+e(c.loc):'Cliente non presente nel file di Mexal'}</p>
@@ -176,13 +176,18 @@ function vRitiro(){
   <div class="f"><label for="note">Nota (facoltativa)</label><textarea id="note" rows="2" placeholder="Stato del banco o altro"></textarea></div>
   ${inp('fnome','Chi firma per il cliente (nome e cognome)')}
   <div class="f"><span class="l">Firma del cliente</span><canvas id="firma"></canvas><div class="az"><button class="btn" type="button" id="puli">Cancella firma</button><label class="sp"><input type="checkbox" id="nofirma"> Nessuno può firmare</label></div></div>
-  ${inp('cmail','Mail del cliente per la ricevuta (facoltativa)','email')}<p class="nota">Riceve una mail con banco, matricola, data e firma.</p>
+  <div class="f" id="miaf"></div>
+  ${inp('cmail','Mail del cliente per la ricevuta (facoltativa)','email')}<p class="nota">Riceve la ricevuta in PDF, con la foto e le due firme.</p>
   <p class="err" id="err" role="alert"></p><button class="btn main full" id="inviaR">Conferma il ritiro</button></div>`}
 function mats(){const n=+($('#cq')?.value||1),p=$$('#mats input[type=text]').map(x=>x.value);$('#mats').innerHTML=Array.from({length:n},(_,i)=>`<div class="f"><label for="mat${i}">Matricola${n>1?' del banco '+(i+1):''}</label><input type="text" id="mat${i}" autocapitalize="characters" autocomplete="off" value="${e(p[i]||'')}"><label class="sp"><input type="checkbox" id="ill${i}"> Illeggibile o mancante</label></div>`).join('')}
-function firma(){const c=$('#firma'),x=c.getContext('2d');c.width=c.clientWidth*1.5;c.height=210;x.scale(1.5,1.5);x.lineWidth=2.2;x.lineCap='round';x.strokeStyle='#14243a';let g=0;
+// riquadro dove si firma col dito: data-ok vale 1 quando c'e' un segno
+function tela(c,puli){const x=c.getContext('2d');c.width=c.clientWidth*1.5;c.height=210;x.scale(1.5,1.5);x.lineWidth=2.2;x.lineCap='round';x.strokeStyle='#14243a';let g=0;
   const p=v=>{const b=c.getBoundingClientRect();return[v.clientX-b.left,v.clientY-b.top]};
-  c.onpointerdown=v=>{g=1;try{c.setPointerCapture(v.pointerId)}catch(_){}x.beginPath();x.moveTo(...p(v))};c.onpointermove=v=>{if(g){x.lineTo(...p(v));x.stroke();tratto=true}};c.onpointerup=c.onpointercancel=()=>g=0;
-  $('#puli').onclick=()=>{x.clearRect(0,0,9999,9999);tratto=false}}
+  c.onpointerdown=v=>{g=1;try{c.setPointerCapture(v.pointerId)}catch(_){}x.beginPath();x.moveTo(...p(v))};c.onpointermove=v=>{if(g){x.lineTo(...p(v));x.stroke();c.dataset.ok=1}};c.onpointerup=c.onpointercancel=()=>g=0;
+  puli.onclick=()=>{x.clearRect(0,0,9999,9999);delete c.dataset.ok}}
+const FIRMA=/^data:image\/png;base64,[\w+/=]+$/,firmaMia=()=>FIRMA.test(ME.firma||'')&&!rifirma;
+function miaFirma(){$('#miaf').innerHTML=firmaMia()?`<span class="l">La tua firma, ${e(ME.nome)}</span><div class="az"><img class="firmina" src="${ME.firma}" alt="La tua firma"><button class="btn" type="button" data-rifirma>Rifai la firma</button></div>`
+  :`<span class="l">La tua firma, ${e(ME.nome)}</span><p class="nota">La fai una volta sola: dal prossimo ritiro la mette il portale.</p><canvas id="firma2"></canvas><div class="az"><button class="btn" type="button" id="puli2">Cancella firma</button></div>`;if(!firmaMia())tela($('#firma2'),$('#puli2'))}
 const mostraFoto=()=>$('#vfoto').innerHTML=foto.map((f,i)=>`<button type="button" data-tfoto="${i}" aria-label="Togli la foto ${i+1}"><img class="mini" src="${f}" alt="Foto ${i+1}"></button>`).join('')+(foto.length?'<small class="nota">tocca una foto per toglierla</small>':'');
 const riduci=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const k=document.createElement('canvas'),s=Math.min(1,1400/Math.max(i.width,i.height));k.width=i.width*s;k.height=i.height*s;k.getContext('2d').drawImage(i,0,0,k.width,k.height);URL.revokeObjectURL(u);ok(k.toDataURL('image/jpeg',.72))};i.onerror=no;i.src=u});
 async function inviaRitiro(b){
@@ -190,25 +195,32 @@ async function inviaRitiro(b){
   if(!c&&!(v('cnome')&&v('cloc')))return er('Scrivi il nome del locale e il paese.');if(!a&&!v('cdesc'))return er('Scrivi il modello del banco.');
   for(let i=0;i<n;i++){if(!v('mat'+i)&&!$('#ill'+i).checked)return er('Scrivi la matricola o spunta "Illeggibile".');mat.push(v('mat'+i).toUpperCase()||'Illeggibile')}
   if(!foto.length)return er('Manca la foto del banco.');
-  const nf=$('#nofirma').checked;if(!nf&&(!v('fnome')||!tratto))return er('Mancano il nome o la firma del cliente.');
+  const nf=$('#nofirma').checked;if(!nf&&(!v('fnome')||!$('#firma').dataset.ok))return er('Mancano il nome o la firma del cliente.');
+  const nuova=firmaMia()?null:$('#firma2').dataset.ok?$('#firma2').toDataURL('image/png'):'';if(nuova==='')return er('Manca la tua firma, sotto quella del cliente.');
   if(v('cmail')&&!$('#cmail').checkValidity())return er('Controlla la mail del cliente.');
   b.disabled=true;er('');const id=crypto.randomUUID();
   const p={id,fonte:a?.fonte??null,cod:c?.cod??null,articolo:a?.art??null,descrizione:a?a.d:v('cdesc').toUpperCase(),ragione:c?c.nome:v('cnome').toUpperCase(),localita:c?c.loc:v('cloc').toUpperCase(),indirizzo:a?a.ind:c?.ind||'',quantita:n,matricole:mat,
-    accessori:$$('[data-acc]:checked').map(x=>x.dataset.acc),note:v('note'),firma_nome:nf?'':v('fnome'),firma:nf?null:$('#firma').toDataURL('image/png'),mail_cliente:v('cmail'),ritirato_il:new Date().toISOString()};
+    accessori:$$('[data-acc]:checked').map(x=>x.dataset.acc),note:v('note'),firma_nome:nf?'':v('fnome'),firma:nf?null:$('#firma').toDataURL('image/png'),mail_cliente:v('cmail'),firma_autista:nuova,ritirato_il:new Date().toISOString()};
   let s;try{s=await manda({id,tipo:'ritiro',p,foto:[...foto]})}catch(x){b.disabled=false;return er('Non riesco a salvare sul telefono: '+x.message)}
+  if(nuova){ME.firma=nuova;tieni('me',ME)}
   ok={ok:'Ritiro inviato. L\'ufficio lo trova in Da inserire.'+(p.mail_cliente?' La ricevuta parte verso '+e(p.mail_cliente)+'.':''),linea:'Ritiro salvato sul telefono. Parte da solo appena torna la linea.',errore:'Il ritiro è salvato sul telefono ma l\'ufficio non lo ha ricevuto: guarda sotto.'}[s];okT=s==='errore'?'r':'g';form=cl=null;tab='miei';vai()}
 function carta(r,az=''){const loc=r.locale;
   return `<div class="card"><div class="az" style="margin:0;justify-content:space-between"><h3>${e(r.descrizione)}</h3>${loc?bdg(r.errore?'Non inviato':'In attesa di linea',r.errore?'r':'o'):r.avviso==='non_scaricato'?bdg('Non scaricato','r'):bdg(...ST[r.stato])}</div>
   <dl class="kv"><dt>Cliente</dt><dd>${e(r.ragione)}${r.cod?', cod. '+e(r.cod):' (non in elenco)'}</dd>${r.indirizzo||r.localita?`<dt>Dove</dt><dd>${e([r.indirizzo,r.localita].filter(Boolean).join(', '))}</dd>`:''}${r.articolo?`<dt>Codice</dt><dd>${e(r.articolo)}${r.fonte==='ferrero'?', Ferrero':''}</dd>`:''}<dt>Quantità</dt><dd>${r.quantita}</dd><dt>Matricola</dt><dd>${e(r.matricole.join(', '))}</dd>
   <dt>Ritirato da</dt><dd>${e(r.autista_nome||ME.nome)}, ${dto(r.ritirato_il)}</dd><dt>Firma</dt><dd>${e(r.firma_nome||'nessuno presente')}</dd>${r.accessori?.length?`<dt>Accessori</dt><dd>${e(r.accessori.join(', '))}</dd>`:''}${r.mail_cliente?`<dt>Ricevuta</dt><dd>${r.mail_il?'inviata a':'in partenza per'} ${e(r.mail_cliente)}</dd>`:''}${r.note?`<dt>Nota</dt><dd>${e(r.note)}</dd>`:''}${r.bolla?`<dt>Bolla Mexal</dt><dd>${e(r.bolla.split('/').slice(1).join('/'))}</dd>`:''}</dl>
   ${r.errore?`<div class="avv r">${e(r.errore)}</div>`:''}
-  ${loc?'':`<button class="btn" data-media="${r.id}">Foto e firma</button><div class="media" id="md${r.id}"></div>`}
+  ${loc?'':`<button class="btn" data-media="${r.id}">Foto e firma</button>${r.ricevuta_num?` <button class="btn" data-pdf="${r.id}" data-n="${r.ricevuta_num}-${r.ricevuta_anno}">Ricevuta PDF</button>`:''}<div class="media" id="md${r.id}"></div>`}
   ${adm()&&r.fuori_elenco?'<div class="avv">Banco non previsto nel file: controlla prima di inserirlo in Mexal.</div>':''}
   ${adm()&&r.avviso==='non_scaricato'?'<div class="avv r">Era già stato spuntato, ma nel file nuovo la resa manca. Controlla nella bolla se manca il magazzino da 3 a 1 (Ferrero da 25 a 24), poi spuntalo di nuovo.</div>':''}
   ${adm()&&r.avviso==='gia_in_mexal'?`<div class="avv">${r.bolla?`In Mexal c'è già la bolla ${e(r.bolla.split('/').slice(1).join('/'))} per questo cliente e questo modello.`:'Mexal mostra già una resa per questo cliente e questo modello.'} È questo ritiro, o ne avete registrato uno vecchio?</div>`:''}${az}</div>`}
+async function ricevutaPdf(b){const t=b.textContent;b.disabled=true;b.textContent='Preparo…';
+  try{const {data,error}=await sb.functions.invoke('mail-comodati',{body:{tipo:'pdf',id:b.dataset.pdf}});if(error||!(data instanceof Blob))throw error||Error();
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/pdf'}));a.download=`Ricevuta ritiro ${b.dataset.n}.pdf`;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000);b.textContent='Scaricata, la trovi nei Download'}
+  catch(x){b.textContent=navigator.onLine?'Non riuscita, riprova':'Serve la linea'}
+  setTimeout(()=>{b.disabled=false;b.textContent=t},3500)}
 async function media(id){const d=$('#md'+id);if(d.innerHTML){d.innerHTML='';return}d.innerHTML='<small>Carico…</small>';
-  try{const r=await sel(sb.from('ritiri').select('foto,firma').eq('id',id).maybeSingle()),u=await sel(sb.storage.from('ritiri').createSignedUrls(r.foto,3600));
-    d.innerHTML=u.map(x=>x.signedUrl?`<a href="${e(x.signedUrl)}" target="_blank" rel="noopener"><img src="${e(x.signedUrl)}" alt="Foto del banco"></a>`:'<small>Foto non trovata</small>').join('')+(/^data:image\/png;base64,[\w+/=]+$/.test(r.firma||'')?`<img src="${r.firma}" alt="Firma del cliente">`:'')
+  try{const r=await sel(sb.from('ritiri').select('foto,firma,firma_autista').eq('id',id).maybeSingle()),u=await sel(sb.storage.from('ritiri').createSignedUrls(r.foto,3600));
+    d.innerHTML=u.map(x=>x.signedUrl?`<a href="${e(x.signedUrl)}" target="_blank" rel="noopener"><img src="${e(x.signedUrl)}" alt="Foto del banco"></a>`:'<small>Foto non trovata</small>').join('')+[[r.firma,'Firma del cliente'],[r.firma_autista,'Firma di chi ha ritirato']].map(([f,t])=>FIRMA.test(f||'')?`<figure><img src="${f}" alt="${t}"><figcaption>${t}</figcaption></figure>`:'').join('')
   }catch(x){d.innerHTML='<small>Serve la linea per vedere foto e firma.</small>'}}
 const daCoda=t=>CODA.filter(x=>x.tipo===t).map(x=>({...x.p,locale:1,errore:x.errore}));
 function vMiei(){const l=daCoda('ritiro').concat(MIEI);return `<p class="nota">I tuoi ritiri, dal più recente</p>${CODA.length?'<button class="btn main full" data-riprova style="margin:0 0 10px">Riprova a inviare</button>':''}`+(l.map(r=>carta(r)).join('')||vuoto('Non hai ancora registrato ritiri'))}
@@ -476,7 +488,7 @@ function disegna(){
   const v=form==='rich'?vRichN:form!==null?vRitiro:cl?vCliente:VISTE[tab];
   $('#m').innerHTML=(ok?`<div class="avv ${okT}" role="status">${ok}</div>`:'')+v();ok='';okT='g';
   $$('[data-mis]').forEach(x=>x.indeterminate=true);instAgg();
-  if(form==='rich'){rcli();rdyn()}else if(form!==null){foto=[];tratto=false;mats();firma()}else if(cl&&cli(cl))vStorico()}
+  if(form==='rich'){rcli();rdyn()}else if(form!==null){foto=[];rifirma=false;mats();tela($('#firma'),$('#puli'));miaFirma()}else if(cl&&cli(cl))vStorico()}
 function vai(){disegna();scrollTo(0,0)}
 const pulito=async()=>form===null||chiedi('Lasci la scheda senza inviarla?','Sì, lascia','Resta qui');
 document.addEventListener('click',async v=>{
@@ -494,6 +506,8 @@ document.addEventListener('click',async v=>{
   else if(b.id==='inviaR')await inviaRitiro(b);
   else if(b.id==='inviaS')await inviaRich(b);
   else if('riprova'in d){b.disabled=true;const n=await svuotaCoda();await carica();ok=n?`${n} ${n===1?'invio partito':'invii partiti'}.`:'Non sono ancora partiti.';okT=n?'g':'r';disegna()}
+  else if(d.pdf)await ricevutaPdf(b);
+  else if('rifirma'in d){rifirma=true;miaFirma()}
   else if(d.media)await media(d.media);
   else if(d.sub){sub=d.sub;mostra=60;disegna()}
   else if(d.seg){if(d.seg==='annulla'&&!await chiedi('Annulli questo ritiro? Resta in Archivio come annullato e il banco torna al cliente.'))return;b.disabled=true;const s=await rpc('segna_ritiro',{p_id:d.id,p_azione:d.seg});await carica();ok={inserito:'Spostato in Archivio.',contabilizzato:'Archiviato e verificato.',da_inserire:'Rimesso in Da inserire.',annullato:'Ritiro annullato.'}[s];if(d.seg==='altro_ritiro')ok='Va bene, questo ritiro resta da inserire.';disegna()}
