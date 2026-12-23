@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-23n',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-23o',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -398,13 +398,22 @@ function vFile(){
   ${IMP.length?`<div class="sez">Ultimi file caricati</div><div class="list">${IMP.map(i=>`<div class="row"><span class="t"><b>${i.fonte==='ferrero'?'Ferrero':'Generale'}, dati del ${dt(i.estratto_il)}</b><small>${e(i.nome_file)}, ${nr(i.righe)} righe, caricato il ${dto(i.caricato_il)}</small></span></div>`).join('')}</div>`:''}`}
 
 /* ---------- anomalie, visibilita', utenti ---------- */
+let aq='',aco='',aag='',apr='';
+const ACO={'':'Tutte',neg:'Quantità negative',acc:'Accessori negativi',bol:'Bolle con magazzino sbagliato',tel:'Senza telefono'};
 function vAnom(){
   if(!ANOM){ANOM=[];sel(sb.from('movimenti').select('bolla,data,cod,descrizione,quantita,da,al').eq('errore',true).order('data',{ascending:false}).limit(200)).then(x=>{ANOM=x;if(tab==='anom'&&!cl)disegna()}).catch(()=>{})}
-  const cc=[...D.cli.values()],ng=cc.flatMap(c=>c.a.filter(a=>a.q<0&&a.tipo!=='accessorio').map(a=>[c,a])),nt=cc.filter(c=>!c.tel&&pezzi(c));
-  const blocco=(t,l,ap)=>`<details ${ap?'open':''} class="card"><summary>${t} (${nr(l.length)})</summary>${l.length?`<div class="list">${l.slice(0,300).join('')}</div>`:'<p class="nota">Tutto a posto</p>'}</details>`;
-  return blocco('Quantità negative',ng.map(([c,a])=>{const s=c.a.filter(b=>b!==a&&b.tipo===a.tipo&&b.q>0);return `<button class="row" data-cl="${e(c.cod)}"><span class="q" style="color:var(--red)">${a.q}</span><span class="t"><b>${e(a.d)} (${e(a.art)})</b><small>${e(c.nome)}, ${e(c.loc)}</small>${s.length?`<small>forse reso col codice sbagliato: ha anche ${e(s.map(b=>b.q+' '+b.art).join(', '))}</small>`:''}</span></button>`}),1)
-  +blocco('Bolle con magazzino sbagliato',ANOM.map(m=>`<div class="row"><span class="t"><b>Bolla ${e(m.bolla.split('/').slice(1).join('/'))} del ${dt(m.data)}: ${m.da?'da '+e(m.da)+' a '+e(m.al):'magazzino incompleto'}</b><small>${m.quantita} ${e(m.descrizione)}</small><small>${e(cli(m.cod)?.nome||'Cliente')} ${e(m.cod)}</small></span></div>`),1)
-  +blocco('Clienti con attrezzatura ma senza telefono',nt.map(c=>`<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${e(c.loc)}, ${e(c.ag)}</small></span></button>`))}
+  const tutti=[...D.cli.values()],k=norm(aq).trim().split(/\s+/).filter(Boolean),attivi=!!(k.length||aco||aag||apr);
+  const dentro=(c,...x)=>(!aag||c?.ag===aag)&&(!apr||c?.prov===apr)&&k.every(y=>norm([c?.cod,c?.nome,c?.ind,c?.loc,c?.ag,c?.tel,...x].join(' ')).includes(y));
+  const neg=acc=>tutti.flatMap(c=>c.a.filter(a=>a.q<0&&(a.tipo==='accessorio')===acc&&dentro(c,a.d,a.art)).map(a=>[c,a])),nt=tutti.filter(c=>!c.tel&&pezzi(c)&&dentro(c)),bo=ANOM.filter(m=>dentro(cli(m.cod)||{cod:m.cod},m.bolla,dt(m.data),m.descrizione));
+  const uni=f=>[...new Set(tutti.map(f).filter(Boolean))].sort((x,y)=>x.localeCompare(y)),scelta=(id,t,l,v)=>`<div><label for="${id}">${t}</label><select id="${id}">${opt(l,v)}</select></div>`,lista=(v,l)=>({'':v,...Object.fromEntries(l.map(x=>[x,x]))});
+  const blocco=(c,t,l,ap)=>aco&&aco!==c?'':`<details ${ap||attivi&&l.length?'open':''} class="card"><summary>${t} (${nr(l.length)})</summary>${l.length?`<div class="list">${l.slice(0,300).join('')}</div>${l.length>300?`<p class="nota">Vedi le prime 300: usa la ricerca per trovare le altre.</p>`:''}`:`<p class="nota">${attivi?'Niente con questi filtri':'Tutto a posto'}</p>`}</details>`;
+  const riga=([c,a])=>{const s=c.a.filter(b=>b!==a&&b.tipo===a.tipo&&b.q>0);return `<button class="row" data-cl="${e(c.cod)}"><span class="q" style="color:var(--red)">${a.q}</span><span class="t"><b>${e(a.d)} (${e(a.art)})</b><small>${e(c.nome)}, ${e(c.loc)}, cod. ${e(c.cod)}</small>${s.length&&a.tipo!=='accessorio'?`<small>forse reso col codice sbagliato: ha anche ${e(s.map(b=>b.q+' '+b.art).join(', '))}</small>`:''}</span></button>`};
+  return `<input type="search" id="aq" value="${e(aq)}" placeholder="Cliente, codice, paese, modello o bolla" aria-label="Cerca nelle anomalie">
+  <div class="card filtri">${scelta('aco','Cosa',ACO,aco)}${scelta('aag','Agente',lista('Tutti',uni(c=>c.ag)),aag)}${scelta('apr','Provincia',lista('Tutte',uni(c=>c.prov)),apr)}</div>${attivi?'<button class="btn" data-aniente style="margin-bottom:10px">Togli i filtri</button>':''}`
+  +blocco('neg','Quantità negative',neg(false).map(riga),1)
+  +blocco('bol','Bolle con magazzino sbagliato',bo.map(m=>`<div class="row"><span class="t"><b>Bolla ${e(m.bolla.split('/').slice(1).join('/'))} del ${dt(m.data)}: ${m.da?'da '+e(m.da)+' a '+e(m.al):'magazzino incompleto'}</b><small>${m.quantita} ${e(m.descrizione)}</small><small>${e(cli(m.cod)?.nome||'Cliente')} ${e(m.cod)}</small></span></div>`),1)
+  +blocco('acc','Accessori con quantità negativa',neg(true).map(riga))
+  +blocco('tel','Clienti con attrezzatura ma senza telefono',nt.map(c=>`<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${e(c.loc)}, ${e(c.ag)}</small></span></button>`))}
 let VIS=null;
 let VART=null,visAp='',visQ='';
 async function caricaVis(){
@@ -473,6 +482,7 @@ document.addEventListener('click',async v=>{
   else if(d.chiudi){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.chiudi,p_risposta:$('#ri'+d.chiudi).value});await carica();ok='Richiesta segnata come evasa.';disegna()}
   else if(d.riapri){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.riapri,p_riapri:true});await carica();ok='Richiesta riaperta.';fs='aperta';disegna()}
   else if(d.riv)await rivedi(d.riv);
+  else if('aniente'in d){aq=aco=aag=apr='';disegna()}
   else if(d.voce){visAp=visAp===d.voce?'':d.voce;for(const a of VART)delete a.era;disegna()}
   else if(d.fl){if(d.fl==='apri')flAp=!flAp;else{FL={...FL0};pv=q=''}mostra=60;disegna()}
   else if('lascia'in d){pre=null;vai()}
@@ -494,11 +504,12 @@ document.addEventListener('input',v=>{const t=v.target;
   if(t.id==='pdata')pre.data=t.value;
   if(t.id==='rq')rsel();
   if(t.id==='cercav'){const k=norm(t.value);$$('.scelte [data-t]').forEach(x=>x.hidden=!x.dataset.t.includes(k))}
-  if(['q','cercap','qa','visq','uq'].includes(t.id)){if(t.id==='q')q=t.value;else if(t.id==='uq')uq=t.value;else if(t.id==='visq'){visQ=t.value;for(const a of VART)delete a.era}else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(()=>{const p=$('#'+t.id)?.selectionStart;disegna();const n=$('#'+t.id);if(n){n.focus();n.setSelectionRange(p,p)}},180)}});
+  if(['q','cercap','qa','visq','uq','aq'].includes(t.id)){if(t.id==='q')q=t.value;else if(t.id==='aq')aq=t.value;else if(t.id==='uq')uq=t.value;else if(t.id==='visq'){visQ=t.value;for(const a of VART)delete a.era}else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(()=>{const p=$('#'+t.id)?.selectionStart;disegna();const n=$('#'+t.id);if(n){n.focus();n.setSelectionRange(p,p)}},180)}});
 document.addEventListener('change',async v=>{const t=v.target;try{
   if(t.dataset.file){const f=t.files[0];if(f)await apriFile(t.dataset.file,f)}
   else if(t.id==='sda'){if(t.value){taglia(t.value);localStorage.setItem('stampa_da',t.value);disegna()}}
   else if(['up','uv','ud','ua'].includes(t.id)){if(t.id==='up'){up=t.value;if(up==='date'&&!ud){ua=iso(new Date());ud=ua.slice(0,8)+'01'}}else if(t.id==='uv')uv=t.value;else if(t.value){if(t.id==='ud')ud=t.value;else ua=t.value}US=null;disegna()}
+  else if(['aco','aag','apr'].includes(t.id)){if(t.id==='aco')aco=t.value;else if(t.id==='aag')aag=t.value;else apr=t.value;disegna()}
   else if(t.id==='pv'){pv=t.value;FL.loc='';mostra=60;disegna()}
   else if(t.id.startsWith('fl_')){const k=t.id.slice(3);FL[k]=t.value;if(k==='tipo')FL.art='';mostra=60;disegna();$('#'+t.id)?.focus()}
   else if(t.id==='cq')mats();
