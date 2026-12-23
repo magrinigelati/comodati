@@ -1,0 +1,456 @@
+'use strict';
+// Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
+const VER='2026-12-23a',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
+const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const dt=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'';
+const dto=d=>d?new Date(d).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).replace(',',''):'';
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const nr=n=>Number(n).toLocaleString('it-IT'),bdg=(t,k='')=>`<span class="b ${k}">${t}</span>`;
+const inp=(id,t,k='text',v='')=>`<div class="f"><label for="${id}">${t}</label><input type="${k}" id="${id}" value="${e(v)}" autocomplete="off"></div>`;
+const opt=(o,v)=>Object.entries(o).map(([a,t])=>`<option value="${e(a)}" ${a===String(v)?'selected':''}>${e(t)}</option>`).join('');
+const vuoto=t=>`<div class="list vuoto">${t}</div>`;
+
+/* ---------- memoria del telefono (serve senza linea) ---------- */
+const db=new Promise((ok,no)=>{const r=indexedDB.open('comodati',1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('coda',{keyPath:'id'})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const idb=(s,m,...a)=>db.then(d=>new Promise((ok,no)=>{const t=d.transaction(s,/^get/.test(m)?'readonly':'readwrite'),q=t.objectStore(s)[m](...a);t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error||q.error)}));
+const tieni=(k,v)=>idb('kv','put',v,k).catch(()=>{}),prendi=k=>idb('kv','get',k).catch(()=>null);
+
+/* ---------- stato ---------- */
+let ME=null,D=null,CODA=[],RIC=[],EVASE=null,MIEI=[],RIT=null,ARC=null,UT=null,ANOM=null,IMP=null,OFF=false,letto=0;
+let tab='',cl=null,form=null,q='',pv='',mostra=60,ok='',okT='g',sub='da',qa='',fs='aperta',ft='',fo='data',fr={},sto={},storichi={};
+const RT={ritiro:'Ritiro da fare',riparazione:'Riparazione',sostituzione:'Sostituzione',consegna:'Consegna attrezzatura',nuovo:'Consegna a cliente nuovo',anomalia:'Anomalia da controllare'};
+const TAB={autista:[['cerca','Clienti'],['rich','Richieste'],['miei','I miei ritiri']],agente:[['cerca','I miei clienti'],['rich','Richieste']],
+ admin:[['rit','Ritiri'],['rich','Richieste'],['cerca','Clienti'],['file','File'],['anom','Anomalie'],['vis','Visibilità'],['ut','Utenti']]};
+const RUOLI={admin:'Ufficio (amministratore)',autista:'Autista',agente:'Agente o padroncino'};
+const ST={da_inserire:['Da inserire','o'],inserito:['Inserito in Mexal','g'],contabilizzato:['Inserito e verificato','g'],annullato:['Annullato','']};
+const adm=()=>ME.ruolo==='admin',cli=c=>D.cli.get(c);
+const senzaRete=x=>!navigator.onLine||/fetch|network|load failed|timeout/i.test(String(x?.message||x));
+async function rpc(f,a){const {data,error}=await sb.rpc(f,a);if(error)throw error;return data}
+async function sel(p){const {data,error}=await p;if(error)throw error;return data}
+
+/* ---------- accesso ---------- */
+function schermo(id){for(const s of ['#s-login','#s-pass','#s-app'])$(s).hidden=s!==id}
+$('#f-login').onsubmit=async v=>{v.preventDefault();const m=$('#l-msg');m.textContent='';
+  const {error}=await sb.auth.signInWithPassword({email:$('#l-user').value.trim().toLowerCase()+'@'+DOMINIO,password:$('#l-pass').value});
+  if(error)return m.textContent=/invalid/i.test(error.message)?'Nome utente o password non corretti':senzaRete(error)?'Manca la linea, riprova.':/ban/i.test(error.message)?'Accesso disattivato. Chiama l\'ufficio.':error.message;
+  avvia()};
+$('#f-pass').onsubmit=async v=>{v.preventDefault();const a=$('#p1').value,m=$('#p-msg');if(a!==$('#p2').value)return m.textContent='Le due password non coincidono';
+  const {error}=await sb.auth.updateUser({password:a});if(error)return m.textContent=/different/i.test(error.message)?'Scegli una password diversa da quella di prima':error.message;
+  await sb.rpc('password_cambiata');$('#f-pass').reset();m.textContent='';avvia()};
+$('#p-back').onclick=()=>schermo('#s-app');
+$('#cambiapw').onclick=()=>{$('#menu').hidden=true;$('#p-back').hidden=false;schermo('#s-pass')};
+$('#chi').onclick=()=>{const m=$('#menu');m.hidden=!m.hidden;$('#chi').setAttribute('aria-expanded',!m.hidden)};
+$('#aggiorna').onclick=async()=>{$('#menu').hidden=true;await svuotaCoda();await carica();vai()};
+$('#esci').onclick=async()=>{const n=CODA.length;if(n&&!confirm(`Hai ${n} invii ancora sul telefono. Restano salvati e partono quando rientri con questo utente. Esci lo stesso?`))return;
+  await sb.auth.signOut({scope:'local'});for(const k of ['me','elenco','rich','miei'])await idb('kv','delete',k).catch(()=>{});location.reload()};
+async function avvia(){
+  let s=null;try{s=(await sb.auth.getSession()).data.session}catch(_){}
+  const vecchio=await prendi('me');
+  if(s){
+    const {data:p,error}=await sb.from('profili').select('*').eq('id',s.user.id).maybeSingle();
+    if(error&&vecchio?.id===s.user.id)ME=vecchio;
+    else if(error){schermo('#s-login');return $('#l-msg').textContent=senzaRete(error)?'Manca la linea, riprova.':error.message}
+    else if(!p||!p.attivo){await sb.auth.signOut({scope:'local'});schermo('#s-login');return $('#l-msg').textContent='Account non abilitato al portale comodati'}
+    else ME=p;
+  }else if(vecchio&&!navigator.onLine)ME=vecchio;
+  else return schermo('#s-login');
+  if(ME.cambio_password){$('#p-back').hidden=true;return schermo('#s-pass')}
+  tieni('me',ME);if(!TAB[ME.ruolo].some(t=>t[0]===tab))tab=TAB[ME.ruolo][0][0];
+  $('#chi').textContent=ME.nome;schermo('#s-app');$('#m').innerHTML='<p class="nota">Carico i dati…</p>';
+  CODA=(await idb('coda','getAll').catch(()=>[])).filter(x=>x.uid===ME.id);
+  await svuotaCoda();await carica();vai();riprovaMail()}
+
+/* ---------- dati ---------- */
+async function carica(){
+  try{
+    const [el,ri,mi,rt]=await Promise.all([rpc('elenco_comodati'),rpc('elenco_richieste'),
+      ME.ruolo==='autista'?sel(sb.from('ritiri').select(CAMPI).eq('autista',ME.id).order('ritirato_il',{ascending:false}).limit(100)):[],
+      adm()?sel(sb.from('ritiri').select(CAMPI).eq('stato','da_inserire').order('ritirato_il',{ascending:false}).limit(1000)):null]);
+    RIC=ri;MIEI=mi;RIT=rt;ARC=EVASE=ANOM=IMP=null;storichi={};OFF=false;letto=Date.now();monta(el);
+    tieni('elenco',{uid:ME.id,el,il:letto});tieni('rich',ri);tieni('miei',mi);
+  }catch(x){
+    const c=await prendi('elenco');OFF=true;
+    if(c?.uid===ME.id){letto=c.il;monta(c.el);RIC=await prendi('rich')||[];MIEI=await prendi('miei')||[];RIT=RIT||[]}
+    else monta({clienti:[],righe:[],tipi:{}});
+    if(!senzaRete(x)){ok='I dati non si sono caricati: '+e(x.message||x);okT='r'}
+  }}
+const CAMPI='id,autista,autista_nome,fonte,cod,ragione,localita,indirizzo,articolo,descrizione,quantita,matricole,accessori,note,foto,firma_nome,mail_cliente,mail_il,fuori_elenco,ritirato_il,stato,avviso,bolla,inserito_il,contabilizzato_il';
+function monta(el){
+  const m=new Map();for(const [cod,nome,ind,loc,prov,tel,ag] of el.clienti)m.set(cod,{cod,nome,ind,loc,prov,tel,ag,a:[]});
+  for(const [cod,fonte,art,d,tipo,q,rit,cons,ind] of el.righe){const c=m.get(cod);if(c)c.a.push({i:c.a.length,cod,fonte,art,d,tipo,q,rit,cons,ind:ind||c.ind,alt:!!ind})}
+  for(const c of m.values())c.k=norm([c.cod,c.nome,c.ind,c.loc,c.tel,c.a.map(a=>a.art+' '+a.d).join(' ')].join(' '));
+  D={cli:m,tipi:el.tipi||{},agg:el.aggiornato||{}}}
+const inCoda=a=>CODA.filter(x=>x.tipo==='ritiro'&&x.p.cod===a.cod&&x.p.articolo===a.art&&x.p.fonte===a.fonte&&x.p.indirizzo===a.ind).reduce((s,x)=>s+x.p.quantita,0);
+const resta=a=>a.q+a.cons-a.rit-inCoda(a);
+
+/* ---------- invii: partono subito o restano sul telefono finche' torna la linea ---------- */
+let inviando=false;
+const blob=async u=>(await fetch(u)).blob();
+async function invia1(x){
+  if(x.tipo==='ritiro'){
+    const foto=[];
+    for(const [i,f] of x.foto.entries()){const k=`${ME.id}/${x.id}/${i+1}.jpg`,{error}=await sb.storage.from('ritiri').upload(k,await blob(f),{contentType:'image/jpeg'});
+      if(error&&!/exist|duplicate/i.test(error.message))throw error;foto.push(k)}
+    const p={...x.p,foto};
+    try{await rpc('registra_ritiro',{p})}catch(er){if(!/fuori elenco/i.test(er.message))throw er;await rpc('registra_ritiro',{p:{...p,articolo:null}})}
+  }else await rpc('invia_richiesta',{p:x.p});
+  await idb('coda','delete',x.id);CODA=CODA.filter(c=>c.id!==x.id);
+  if(x.tipo!=='ritiro'||x.p.mail_cliente)mail(x.tipo,x.id)}
+async function svuotaCoda(){
+  if(inviando||!CODA.length||!navigator.onLine)return 0;inviando=true;let n=0;
+  for(const x of [...CODA])try{await invia1(x);n++}catch(er){if(senzaRete(er))break;x.errore=er.message;await idb('coda','put',x)}
+  inviando=false;return n}
+async function manda(x){x.uid=ME.id;await idb('coda','put',x);CODA.push(x);await svuotaCoda();const r=CODA.find(c=>c.id===x.id);if(!r)await carica();return r?(r.errore?'errore':'linea'):'ok'}
+const mail=(tipo,id)=>sb.functions.invoke('mail-comodati',{body:{tipo,id}}).catch(()=>{});
+// la mail e' partita solo se mail_il e' pieno: se il server di posta non rispondeva si riprova alla prossima apertura
+function riprovaMail(){if(OFF)return;for(const r of MIEI)if(r.mail_cliente&&!r.mail_il)mail('ritiro',r.id);for(const r of RIC)if(!r.mail_il&&(adm()||r.utente_nome===ME.nome))mail('richiesta',r.id)}
+addEventListener('online',async()=>{if(!ME)return;const n=await svuotaCoda();await carica();if(n){ok=`Linea tornata: ${n} ${n===1?'invio partito':'invii partiti'}.`;okT='g'}if(!form)disegna();else linea()});
+addEventListener('offline',()=>{if(ME)linea()});
+document.addEventListener('visibilitychange',async()=>{if(document.hidden||!ME||form||pre||Date.now()-letto<6e5||!navigator.onLine)return;await svuotaCoda();await carica();disegna()});
+
+/* ---------- clienti ---------- */
+const pezzi=c=>c.a.filter(a=>a.tipo!=='accessorio').reduce((s,a)=>s+Math.max(0,resta(a)),0);
+function vCerca(){
+  const k=norm(q).trim().split(/\s+/).filter(Boolean),tutti=[...D.cli.values()],l=tutti.filter(c=>(!pv||c.prov===pv)&&k.every(x=>c.k.includes(x)));
+  const pr=[...new Set(tutti.map(c=>c.prov).filter(Boolean))].sort();
+  return `<div class="due"><input type="search" id="q" value="${e(q)}" placeholder="Cliente, codice, paese o modello" aria-label="Cerca"><select id="pv" aria-label="Provincia"><option value="">Tutte</option>${pr.map(p=>`<option ${p===pv?'selected':''}>${e(p)}</option>`).join('')}</select></div>
+  <p class="nota">${nr(l.length)} clienti${D.agg.generale?', dati Mexal del '+dt(D.agg.generale):''}${D.agg.ferrero?', Ferrero del '+dt(D.agg.ferrero):''}</p>
+  ${l.length?`<div class="list">${l.slice(0,mostra).map(c=>`<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${e(c.loc)}${c.prov?' ('+e(c.prov)+')':''}, cod. ${e(c.cod)}</small></span>${bdg(pezzi(c)+' pz')}</button>`).join('')}</div>`:vuoto(D.cli.size?'Nessun cliente trovato':'Non ci sono ancora dati')}
+  ${l.length>mostra?'<button class="btn full" data-altri>Mostra altri</button>':''}
+  ${ME.ruolo==='autista'?'<button class="btn full" data-form="fuori">Ritiro presso un cliente non in elenco</button>':''}`}
+function rigaAtt(a){const w=a.rit+inCoda(a),re=resta(a);
+  return `<div class="row"><span class="q" ${re<0?'style="color:var(--red)"':''}>${re}</span><span class="t"><b>${e(a.d)}</b><small>${e(D.tipi[a.tipo]||a.tipo)}, ${e(a.art)}${a.fonte==='ferrero'?', proprietà Ferrero':''}</small>${a.alt?`<small>presso ${e(a.ind)}</small>`:''}
+  ${w?`<small>${w} già ritirat${w>1?'i':'o'}, ancora da scaricare in Mexal</small>`:''}${a.cons>0?`<small>${a.cons} consegnat${a.cons>1?'i':'o'} da poco, non ancora nel file Mexal</small>`:a.cons<0?`<small>${-a.cons} res${a.cons<-1?'i':'o'} con bolla, non ancora nel file Mexal</small>`:''}${a.q<0?'<small>quantità negativa: errore in Mexal</small>':''}</span>
+  ${ME.ruolo==='autista'&&a.tipo!=='accessorio'?(re>0?`<button class="btn main" data-form="${a.i}">Ritira</button>`:bdg('Già ritirato','o')):a.fonte==='ferrero'?bdg('Ferrero'):''}</div>`}
+function vCliente(){
+  const c=cli(cl);if(!c)return vuoto('Cliente non più in elenco');const pri=c.a.filter(a=>a.tipo!=='accessorio'),acc=c.a.filter(a=>a.tipo==='accessorio');
+  return `<button class="btn" data-back>Torna all'elenco</button>
+  <div class="card" style="margin-top:10px"><h3>${e(c.nome)}</h3><dl class="kv"><dt>Codice</dt><dd>${e(c.cod)}</dd><dt>Indirizzo</dt><dd>${c.ind||c.loc?`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.ind+', '+c.loc+' '+c.prov)}" target="_blank" rel="noopener">${e([c.ind,c.loc].filter(Boolean).join(', '))}${c.prov?' ('+e(c.prov)+')':''}</a>`:'arriva col prossimo file generale'}</dd>
+  <dt>Telefono</dt><dd>${c.tel?`<a href="tel:${e(c.tel.replace(/[^\d+]/g,''))}">${e(c.tel)}</a>`:'manca in Mexal'}</dd><dt>Agente</dt><dd>${e(c.ag)}</dd></dl></div>
+  ${RIC.filter(x=>x.cod===c.cod).map(x=>`<div class="avv"><b>${RT[x.tipo]}</b>${x.attrezzature.length?': '+e(x.attrezzature.join(', ')):''}${x.per_il?', per il '+dt(x.per_il):''}${x.note?`<br>${e(x.note)}`:''}</div>`).join('')}
+  <div class="sez">Attrezzature in comodato</div>
+  ${pri.length?`<div class="list">${pri.map(rigaAtt).join('')}</div>`:vuoto('Nessuna attrezzatura in comodato')}
+  ${acc.length?`<details><summary>Accessori (${acc.length})</summary><div class="list">${acc.map(rigaAtt).join('')}</div></details>`:''}
+  ${ME.ruolo==='autista'?'<button class="btn full" data-form="extra">Ritira un banco che non è in elenco</button>':''}
+  <button class="btn ${ME.ruolo==='agente'?'main ':''}full" data-form="rich">Nuova richiesta per questo cliente</button><div id="sto" style="margin-top:14px"></div>`}
+async function storico(cod){if(storichi[cod])return storichi[cod];return storichi[cod]=await rpc('storico_cliente',{p_cod:cod})}
+async function vStorico(){
+  const cod=cl;let l;try{l=await storico(cod)}catch(x){if(cl===cod&&$('#sto'))$('#sto').innerHTML='<p class="nota">Lo storico si vede solo con la linea.</p>';return}
+  if(cl!==cod||!$('#sto')||!l.length)return;const y=[...new Set(l.map(x=>x[0].slice(0,4)))];
+  $('#sto').innerHTML=`<div class="card"><h3>Storico consegne e ritiri</h3>${y.map((a,i)=>`<details ${i?'':'open'}><summary>${a}</summary><dl class="kv">${l.filter(x=>x[0].startsWith(a)).map(x=>`<dt>${dt(x[0]).slice(0,5)}</dt><dd>${bdg(x[1]==='R'?'Ritirato':'Consegnato',x[1]==='R'?'':'g')} ${x[5]} ${e(x[4])}<small style="display:block;color:var(--muted);font-weight:400">bolla ${e(x[2].split('/').slice(1).join('/'))}</small></dd>`).join('')}</dl></details>`).join('')}</div>`}
+// attrezzatura rientrata negli ultimi 14 mesi e non riconsegnata: e' quella della stagione scorsa
+function annoScorso(l){const da=iso(new Date(Date.now()-425*864e5)),m=new Map();
+  for(const x of [...l].reverse()){if(x[0]<da||x[6]==='accessorio')continue;const v=m.get(x[3])||{d:x[4],n:0};v.n=x[1]==='R'?v.n+x[5]:Math.max(0,v.n-x[5]);v.d=x[4];m.set(x[3],v)}
+  return [...m.values()].filter(v=>v.n>0).map(v=>v.n>1?`${v.n} x ${v.d}`:v.d)}
+
+/* ---------- ritiro ---------- */
+let foto=[],tratto=false;
+function vRitiro(){
+  const c=cl?cli(cl):null,a=c&&c.a[form],max=a?resta(a):1,acc=c?c.a.filter(x=>x.tipo==='accessorio'&&resta(x)>0):[];
+  return `<button class="btn" data-annulla>Annulla</button><div class="card" style="margin-top:10px"><h3>${a?'Ritiro '+e(a.d):'Ritiro fuori elenco'}</h3><p class="nota">${c?e(c.nome)+', '+e(a?a.ind+' ':'')+e(c.loc):'Cliente non presente nel file di Mexal'}</p>
+  ${c?'':inp('cnome','Nome del locale')+inp('cloc','Paese')}${a?'':inp('cdesc','Modello o descrizione del banco')}
+  ${max>1?`<div class="f"><label for="cq">Quanti ne ritiri</label><select id="cq">${Array.from({length:Math.min(max,50)},(_,i)=>`<option>${i+1}</option>`).join('')}</select></div>`:''}
+  <div id="mats"></div>
+  <div class="f"><span class="l">Foto del banco</span><div class="foto"><label class="btn">Scatta o scegli la foto<input type="file" accept="image/*" id="ffoto" multiple hidden></label><span id="vfoto" class="foto"></span></div></div>
+  ${acc.length?`<div class="f"><span class="l">Accessori ritirati (facoltativo)</span>${acc.map(x=>`<label class="sp"><input type="checkbox" data-acc="${e(x.d)}"> ${e(x.d)}, ne ha ${resta(x)}</label>`).join('')}</div>`:''}
+  <div class="f"><label for="note">Nota (facoltativa)</label><textarea id="note" rows="2" placeholder="Stato del banco o altro"></textarea></div>
+  ${inp('fnome','Chi firma per il cliente (nome e cognome)')}
+  <div class="f"><span class="l">Firma del cliente</span><canvas id="firma"></canvas><div class="az"><button class="btn" type="button" id="puli">Cancella firma</button><label class="sp"><input type="checkbox" id="nofirma"> Nessuno può firmare</label></div></div>
+  ${inp('cmail','Mail del cliente per la ricevuta (facoltativa)','email')}<p class="nota">Riceve una mail con banco, matricola, data e firma.</p>
+  <p class="err" id="err" role="alert"></p><button class="btn main full" id="inviaR">Conferma il ritiro</button></div>`}
+function mats(){const n=+($('#cq')?.value||1),p=$$('#mats input[type=text]').map(x=>x.value);$('#mats').innerHTML=Array.from({length:n},(_,i)=>`<div class="f"><label for="mat${i}">Matricola${n>1?' del banco '+(i+1):''}</label><input type="text" id="mat${i}" autocapitalize="characters" autocomplete="off" value="${e(p[i]||'')}"><label class="sp"><input type="checkbox" id="ill${i}"> Illeggibile o mancante</label></div>`).join('')}
+function firma(){const c=$('#firma'),x=c.getContext('2d');c.width=c.clientWidth*1.5;c.height=210;x.scale(1.5,1.5);x.lineWidth=2.2;x.lineCap='round';x.strokeStyle='#14243a';let g=0;
+  const p=v=>{const b=c.getBoundingClientRect();return[v.clientX-b.left,v.clientY-b.top]};
+  c.onpointerdown=v=>{g=1;try{c.setPointerCapture(v.pointerId)}catch(_){}x.beginPath();x.moveTo(...p(v))};c.onpointermove=v=>{if(g){x.lineTo(...p(v));x.stroke();tratto=true}};c.onpointerup=c.onpointercancel=()=>g=0;
+  $('#puli').onclick=()=>{x.clearRect(0,0,9999,9999);tratto=false}}
+const mostraFoto=()=>$('#vfoto').innerHTML=foto.map((f,i)=>`<button type="button" data-tfoto="${i}" aria-label="Togli la foto ${i+1}"><img class="mini" src="${f}" alt="Foto ${i+1}"></button>`).join('')+(foto.length?'<small class="nota">tocca una foto per toglierla</small>':'');
+const riduci=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const k=document.createElement('canvas'),s=Math.min(1,1400/Math.max(i.width,i.height));k.width=i.width*s;k.height=i.height*s;k.getContext('2d').drawImage(i,0,0,k.width,k.height);URL.revokeObjectURL(u);ok(k.toDataURL('image/jpeg',.72))};i.onerror=no;i.src=u});
+async function inviaRitiro(b){
+  const c=cl?cli(cl):null,a=c&&c.a[form],n=+($('#cq')?.value||1),mat=[],er=m=>{$('#err').textContent=m},v=i=>$('#'+i)?.value.trim()||'';
+  if(!c&&!(v('cnome')&&v('cloc')))return er('Scrivi il nome del locale e il paese.');if(!a&&!v('cdesc'))return er('Scrivi il modello del banco.');
+  for(let i=0;i<n;i++){if(!v('mat'+i)&&!$('#ill'+i).checked)return er('Scrivi la matricola o spunta "Illeggibile".');mat.push(v('mat'+i).toUpperCase()||'Illeggibile')}
+  if(!foto.length)return er('Manca la foto del banco.');
+  const nf=$('#nofirma').checked;if(!nf&&(!v('fnome')||!tratto))return er('Mancano il nome o la firma del cliente.');
+  if(v('cmail')&&!$('#cmail').checkValidity())return er('Controlla la mail del cliente.');
+  b.disabled=true;er('');const id=crypto.randomUUID();
+  const p={id,fonte:a?.fonte??null,cod:c?.cod??null,articolo:a?.art??null,descrizione:a?a.d:v('cdesc').toUpperCase(),ragione:c?c.nome:v('cnome').toUpperCase(),localita:c?c.loc:v('cloc').toUpperCase(),indirizzo:a?a.ind:c?.ind||'',quantita:n,matricole:mat,
+    accessori:$$('[data-acc]:checked').map(x=>x.dataset.acc),note:v('note'),firma_nome:nf?'':v('fnome'),firma:nf?null:$('#firma').toDataURL('image/png'),mail_cliente:v('cmail'),ritirato_il:new Date().toISOString()};
+  let s;try{s=await manda({id,tipo:'ritiro',p,foto:[...foto]})}catch(x){b.disabled=false;return er('Non riesco a salvare sul telefono: '+x.message)}
+  ok={ok:'Ritiro inviato. L\'ufficio lo trova in Da inserire.'+(p.mail_cliente?' La ricevuta parte verso '+e(p.mail_cliente)+'.':''),linea:'Ritiro salvato sul telefono. Parte da solo appena torna la linea.',errore:'Il ritiro è salvato sul telefono ma l\'ufficio non lo ha ricevuto: guarda sotto.'}[s];okT=s==='errore'?'r':'g';form=cl=null;tab='miei';vai()}
+function carta(r,az=''){const loc=r.locale;
+  return `<div class="card"><div class="az" style="margin:0;justify-content:space-between"><h3>${e(r.descrizione)}</h3>${loc?bdg(r.errore?'Non inviato':'In attesa di linea',r.errore?'r':'o'):r.avviso==='non_scaricato'?bdg('Non scaricato','r'):bdg(...ST[r.stato])}</div>
+  <dl class="kv"><dt>Cliente</dt><dd>${e(r.ragione)}${r.cod?', cod. '+e(r.cod):' (non in elenco)'}</dd>${r.indirizzo||r.localita?`<dt>Dove</dt><dd>${e([r.indirizzo,r.localita].filter(Boolean).join(', '))}</dd>`:''}${r.articolo?`<dt>Codice</dt><dd>${e(r.articolo)}${r.fonte==='ferrero'?', Ferrero':''}</dd>`:''}<dt>Quantità</dt><dd>${r.quantita}</dd><dt>Matricola</dt><dd>${e(r.matricole.join(', '))}</dd>
+  <dt>Ritirato da</dt><dd>${e(r.autista_nome||ME.nome)}, ${dto(r.ritirato_il)}</dd><dt>Firma</dt><dd>${e(r.firma_nome||'nessuno presente')}</dd>${r.accessori?.length?`<dt>Accessori</dt><dd>${e(r.accessori.join(', '))}</dd>`:''}${r.mail_cliente?`<dt>Ricevuta</dt><dd>${r.mail_il?'inviata a':'in partenza per'} ${e(r.mail_cliente)}</dd>`:''}${r.note?`<dt>Nota</dt><dd>${e(r.note)}</dd>`:''}${r.bolla?`<dt>Bolla Mexal</dt><dd>${e(r.bolla.split('/').slice(1).join('/'))}</dd>`:''}</dl>
+  ${r.errore?`<div class="avv r">${e(r.errore)}</div>`:''}
+  ${loc?'':`<button class="btn" data-media="${r.id}">Foto e firma</button><div class="media" id="md${r.id}"></div>`}
+  ${adm()&&r.fuori_elenco?'<div class="avv">Banco non previsto nel file: controlla prima di inserirlo in Mexal.</div>':''}
+  ${adm()&&r.avviso==='non_scaricato'?'<div class="avv r">Era già stato spuntato, ma nel file nuovo la resa manca. Controlla nella bolla se manca il magazzino da 3 a 1 (Ferrero da 25 a 24), poi spuntalo di nuovo.</div>':''}
+  ${adm()&&r.avviso==='gia_in_mexal'?`<div class="avv">${r.bolla?`In Mexal c'è già la bolla ${e(r.bolla.split('/').slice(1).join('/'))} per questo cliente e questo modello.`:'Mexal mostra già una resa per questo cliente e questo modello.'} È questo ritiro, o ne avete registrato uno vecchio?</div>`:''}${az}</div>`}
+async function media(id){const d=$('#md'+id);if(d.innerHTML){d.innerHTML='';return}d.innerHTML='<small>Carico…</small>';
+  try{const r=await sel(sb.from('ritiri').select('foto,firma').eq('id',id).maybeSingle()),u=await sel(sb.storage.from('ritiri').createSignedUrls(r.foto,3600));
+    d.innerHTML=u.map(x=>x.signedUrl?`<a href="${e(x.signedUrl)}" target="_blank" rel="noopener"><img src="${e(x.signedUrl)}" alt="Foto del banco"></a>`:'<small>Foto non trovata</small>').join('')+(/^data:image\/png;base64,[\w+/=]+$/.test(r.firma||'')?`<img src="${r.firma}" alt="Firma del cliente">`:'')
+  }catch(x){d.innerHTML='<small>Serve la linea per vedere foto e firma.</small>'}}
+const daCoda=t=>CODA.filter(x=>x.tipo===t).map(x=>({...x.p,locale:1,errore:x.errore}));
+function vMiei(){const l=daCoda('ritiro').concat(MIEI);return `<p class="nota">I tuoi ritiri, dal più recente</p>${CODA.length?'<button class="btn main full" data-riprova style="margin:0 0 10px">Riprova a inviare</button>':''}`+(l.map(r=>carta(r)).join('')||vuoto('Non hai ancora registrato ritiri'))}
+
+/* ---------- ritiri, ufficio ---------- */
+function vRit(){
+  const l=sub==='da'?[...RIT].sort((a,b)=>(b.avviso==='non_scaricato')-(a.avviso==='non_scaricato')):ARC;if(!l)caricaArc();
+  const k=norm(qa).trim(),v=(l||[]).filter(r=>!k||norm([r.ragione,r.cod,r.descrizione,r.autista_nome,r.matricole.join(' '),r.localita].join(' ')).includes(k));
+  return `<div class="kpi">${[['da','Da inserire',RIT.length],['arc','Archivio',ARC?ARC.length:'…']].map(([s,t,n])=>`<button data-sub="${s}" aria-pressed="${sub===s}"><b>${n}</b>${t}</button>`).join('')}</div>
+  <p class="nota">${sub==='da'?'Da scrivere in Mexal con magazzino da 3 a 1 (Ferrero da 25 a 24), poi si spuntano qui.':'Già scritti in Mexal. Con la stampa dei ritiri o col file successivo il portale li verifica da solo.'}</p>
+  <input type="search" id="qa" value="${e(qa)}" placeholder="Cerca cliente, matricola, autista" aria-label="Cerca nei ritiri" style="margin-bottom:10px">
+  ${!l?'<p class="nota">Carico…</p>':v.slice(0,mostra).map(r=>carta(r,r.stato==='da_inserire'?(r.avviso==='gia_in_mexal'?`<div class="az"><button class="btn main" data-seg="inserito" data-id="${r.id}">È questo, archivia</button><button class="btn" data-seg="altro_ritiro" data-id="${r.id}">Era un altro ritiro</button></div>`:`<div class="az"><button class="btn main" style="flex:1" data-seg="inserito" data-id="${r.id}">Inserito in Mexal</button><button class="btn" data-seg="annulla" data-id="${r.id}">Annulla ritiro</button></div>`)
+    :r.stato==='contabilizzato'?'':`<div class="az"><button class="btn" data-seg="rimetti" data-id="${r.id}">Rimetti in Da inserire</button>${r.stato==='inserito'&&r.fuori_elenco?`<button class="btn" data-seg="contabilizza" data-id="${r.id}">Segna come verificato</button>`:''}</div>`)).join('')||vuoto('Nessun ritiro in questa sezione')}
+  ${v.length>mostra?'<button class="btn full" data-altri>Mostra altri</button>':''}`}
+async function caricaArc(){try{ARC=await sel(sb.from('ritiri').select(CAMPI).neq('stato','da_inserire').order('ritirato_il',{ascending:false}).limit(1000));if(tab==='rit'&&!cl&&!form)disegna()}catch(x){avviso(x)}}
+
+/* ---------- richieste ---------- */
+const SK=[['Dati del cliente',[['nome','Ragione sociale','text',1],['ins','Insegna','text',1],['ind','Indirizzo','text',1],['loc','Località'],['com','Comune'],['prov','Provincia'],['cap','CAP'],['tel','Telefono','tel'],['cell','Cellulare','tel'],['piva','Partita IVA'],['cf','Codice fiscale'],['mail','Mail','email',1]]],
+['Fatturazione elettronica',[['sdi','Codice univoco SDI'],['pec','PEC','email']]],
+['Il locale',[['eser','Esercizio',['Di proprietà','In gestione']],['gen','Genere del locale'],['rip','Riposo settimanale'],['vis','Visita in data','date'],['stima','Stima fatturato (€)'],['aper','Nuova apertura, data','date'],['prv','Provenienza',['Algida','Motta','Sammontana','Bindi','Altro']],['int','Interessato a','text',1]]]];
+const AT=[['Frigo orizzontale',['Lt. 200','Lt. 300','Lt. 400','Lt. 500','Lt. 680 con scorta']],['Vetrina mantecato',['Mt. 1,35','Mt. 1,70','Carrettino']],['Isola',['Mt. 1,50','Mt. 2,00','Mt. 2,50']],['Forno',['Piccolo','Grande']],['Espositore per croissant',['Riscaldato','Normale']],['Macchinetta orzina',['Ginseng','Orzo','Guaranà']]];
+const scheda=()=>SK.map(([t,c])=>`<div class="sez">${t}</div><div class="g2">${c.map(([i,l,k,w])=>`<div ${w?'style="grid-column:1/-1"':''}>${Array.isArray(k)?`<div class="f"><label for="n_${i}">${l}</label><select id="n_${i}"><option value="">Scegli</option>${k.map(x=>`<option>${x}</option>`).join('')}</select></div>`:inp('n_'+i,l,k||'text')}</div>`).join('')}</div>`).join('')
+ +`<div class="sez">Attrezzatura richiesta</div>${AT.map(([t,v])=>`<div class="f"><span class="l">${t}</span><div class="pil">${v.map(x=>`<label><input type="checkbox" data-ratt="${e(t+' '+x)}"><span>${x}</span></label>`).join('')}</div></div>`).join('')}${inp('n_vert','Espositore verticale, tipo')}${inp('raltro','Altra attrezzatura')}${inp('n_ora','Ora consigliata per la consegna')}`;
+const vRichN=()=>`<button class="btn" data-annulla>Annulla</button><div class="card" style="margin-top:10px"><h3>Nuova richiesta</h3>
+  <div class="f"><label for="rt">Cosa serve</label><select id="rt">${opt(RT,fr.tipo)}</select></div><div id="rcli"></div><div id="rdyn"></div>
+  ${inp('rper','Per quando (facoltativo)','date')}<div class="f"><label for="note">Nota</label><textarea id="note" rows="3"></textarea></div>
+  <p class="nota">Arriva anche per mail all'ufficio.</p><p class="err" id="err" role="alert"></p><button class="btn main full" id="inviaS">Invia la richiesta</button></div>`;
+// scelta del cliente: si scrive un pezzo del nome e si sceglie dalla tendina
+function rcli(){if(fr.tipo==='nuovo')return $('#rcli').innerHTML='';const c=cli(fr.cod);
+  $('#rcli').innerHTML=c?`<div class="f"><span class="l">Cliente</span><div class="az" style="margin:0;align-items:center"><b>${e(c.nome)}</b>, ${e(c.loc)} <button class="btn" type="button" data-cambia>Cambia</button></div></div>`
+   :`<div class="f"><label for="rq">Cliente</label><input type="search" id="rq" placeholder="Scrivi nome, codice o paese"></div><div class="f"><select id="rc" aria-label="Scegli il cliente"></select></div>`;if(!c)rsel()}
+function rsel(){const k=norm($('#rq').value).trim().split(/\s+/),l=[...D.cli.values()].filter(c=>k.every(x=>c.k.includes(x)));$('#rc').innerHTML=`<option value="">${l.length>200?'Scrivi qualcosa per restringere ('+nr(l.length)+' clienti)':l.length?'Scegli tra '+l.length+(l.length===1?' cliente':' clienti'):'Nessun cliente trovato'}</option>`+l.slice(0,200).map(c=>`<option value="${e(c.cod)}">${e(c.nome)}, ${e(c.loc)}</option>`).join('')}
+async function rdyn(){
+  const t=fr.tipo,c=cli(fr.cod),box=d=>`<label class="sp"><input type="checkbox" data-ratt="${e(d)}"> ${e(d)}</label>`,el=$('#rdyn');
+  if(t==='nuovo')return el.innerHTML=scheda();if(!c)return el.innerHTML='';
+  if(t==='consegna'){el.innerHTML='<div id="annob"><p class="nota">Cerco cosa aveva l\'anno scorso…</p></div>'+inp('raltro','Altra attrezzatura da portare');
+    let l=null;try{l=annoScorso(await storico(c.cod))}catch(_){}
+    if($('#annob')&&fr.cod===c.cod)$('#annob').innerHTML=l===null?'<p class="nota">Senza linea non vedo cosa aveva l\'anno scorso: scrivilo qui sotto.</p>':l.length?`<div class="f"><label class="sp"><input type="checkbox" id="anno"> <b>Uguale all'anno scorso</b></label><div id="annol">${l.map(box).join('')}</div></div>`:'<p class="nota">Nell\'ultimo anno non risulta attrezzatura rientrata da questo cliente.</p>';return}
+  const l=c.a.filter(a=>a.tipo!=='accessorio'&&resta(a)>0);
+  el.innerHTML=`<div class="f"><span class="l">${{ritiro:'Cosa va ritirato',riparazione:'Cosa va riparato',sostituzione:'Cosa va sostituito',anomalia:'Quale banco'}[t]}</span>${l.map(a=>box(a.d)).join('')||'<p class="nota">Nessuna attrezzatura in elenco</p>'}</div>`
+   +(t==='sostituzione'?inp('raltro','Con cosa sostituirlo'):t==='anomalia'?`<div class="f"><label for="ran">Cosa non torna</label><select id="ran">${["Il banco non c'è più","C'è un banco che non risulta","Il modello è diverso","Locale chiuso o cambio gestione","Banco spento o usato per altro"].map(x=>`<option>${x}</option>`).join('')}</select></div>`:inp('raltro','Altro banco non in elenco'))}
+async function inviaRich(b){
+  const er=m=>{$('#err').textContent=m},v=i=>$('#'+i)?.value.trim()||'',t=fr.tipo,al=v('raltro').toUpperCase(),att=$$('[data-ratt]:checked').map(x=>x.dataset.ratt),id=crypto.randomUUID();
+  let p={id,tipo:t,cod:fr.cod};
+  if(t==='nuovo'){if(!v('n_nome')||!v('n_loc')||!(v('n_tel')||v('n_cell')))return er('Servono almeno ragione sociale, località e un telefono.');if(v('n_vert'))att.push('Espositore verticale '+v('n_vert'));
+    const righe=SK.flatMap(([,c])=>c.map(([i,l,k])=>[l,k==='date'?dt(v('n_'+i)):v('n_'+i)])).concat([['Ora consigliata',v('n_ora')]]).filter(x=>x[1]);
+    p={id,tipo:t,ragione:v('n_nome'),localita:v('n_loc'),prov:v('n_prov').slice(0,2),telefono:v('n_tel')||v('n_cell'),scheda:righe}}
+  else if(!cli(fr.cod))return er('Scegli il cliente.');
+  if(t==='sostituzione'){if(!att.length)return er('Scegli cosa va sostituito.');p.sostituire_con=al}else if(al)att.push(al);
+  if(!att.length&&t!=='anomalia')return er('Indica almeno un\'attrezzatura.');
+  Object.assign(p,{attrezzature:att,anno_scorso:!!$('#anno')?.checked,per_il:v('rper'),note:[v('ran'),v('note')].filter(Boolean).join('. ')});
+  b.disabled=true;er('');let s;try{s=await manda({id,tipo:'richiesta',p})}catch(x){b.disabled=false;return er('Non riesco a salvare sul telefono: '+x.message)}
+  ok={ok:'Richiesta inviata, arriva anche per mail all\'ufficio.',linea:'Richiesta salvata sul telefono. Parte da sola appena torna la linea.',errore:'La richiesta è salvata sul telefono ma non è partita: guarda sotto.'}[s];okT=s==='errore'?'r':'g';form=cl=null;tab='rich';fs='aperta';ft='';fo='data';vai()}
+function vRich(){
+  if(fs==='evasa'&&!EVASE)rpc('elenco_richieste',{p_evase:true}).then(x=>{EVASE=x;if(tab==='rich')disegna()}).catch(avviso);
+  const l=(fs==='aperta'?daCoda('richiesta').map(x=>({...x,ragione:x.ragione||cli(x.cod)?.nome||'',localita:x.localita||cli(x.cod)?.loc||'',prov:x.prov||'',agente:cli(x.cod)?.ag||'',utente_nome:ME.nome,creata_il:null})).concat(RIC):EVASE||[]).filter(x=>!ft||x.tipo===ft);
+  const k={data:()=>'',agente:x=>x.agente||'zz',zona:x=>x.prov+' '+x.localita}[fo];if(fo!=='data')l.sort((a,b)=>k(a).localeCompare(k(b))||String(b.creata_il).localeCompare(String(a.creata_il)));let g='';
+  return `<button class="btn main full" style="margin-top:0" data-form="rich">Nuova richiesta</button>
+  <div class="fil"><label>Stato<select id="fs">${opt({aperta:'Aperte',evasa:'Evase'},fs)}</select></label><label>Tipo<select id="ft">${opt({'':'Tutti',...RT},ft)}</select></label><label>Ordina per<select id="fo">${opt({data:'Data',agente:'Agente',zona:'Zona'},fo)}</select></label></div>`
+  +(l.map(x=>{const h=fo==='agente'?x.agente||'Senza agente':fo==='zona'?'Provincia '+(x.prov||'?'):'',t=h&&h!==g?`<div class="sez">${e(h)}</div>`:'';g=h;return t+`<div class="card"><div class="az" style="margin:0;justify-content:space-between"><h3>${RT[x.tipo]}</h3>${x.locale?bdg(x.errore?'Non inviata':'In attesa di linea',x.errore?'r':'o'):x.stato==='aperta'?bdg('Aperta','o'):bdg('Evasa','g')}</div>
+  <dl class="kv"><dt>Cliente</dt><dd>${e(x.ragione)}${x.cod?', cod. '+e(x.cod):' (nuovo)'}</dd><dt>Zona</dt><dd>${e(x.localita)}${x.prov?' ('+e(x.prov)+')':''}</dd>${x.telefono?`<dt>Telefono</dt><dd>${e(x.telefono)}</dd>`:''}${x.attrezzature.length?`<dt>Cosa</dt><dd>${x.attrezzature.map(e).join('<br>')}${x.anno_scorso?'<br>'+bdg('Come l\'anno scorso'):''}</dd>`:''}${x.sostituire_con?`<dt>Con</dt><dd>${e(x.sostituire_con)}</dd>`:''}${x.per_il?`<dt>Per il</dt><dd>${dt(x.per_il)}</dd>`:''}${x.agente?`<dt>Agente</dt><dd>${e(x.agente)}</dd>`:''}<dt>Inviata da</dt><dd>${e(x.utente_nome)}${x.creata_il?', '+dto(x.creata_il):''}</dd>${x.note?`<dt>Nota</dt><dd>${e(x.note)}</dd>`:''}${x.evasa_il?`<dt>Evasa il</dt><dd>${dto(x.evasa_il)}</dd>`:''}${x.risposta?`<dt>Risposta</dt><dd>${e(x.risposta)}</dd>`:''}</dl>
+  ${x.errore?`<div class="avv r">${e(x.errore)}</div>`:''}${x.scheda?.length?`<details><summary>Scheda cliente${x.scheda_num?' n. '+x.scheda_num:''}</summary><dl class="kv">${x.scheda.map(([a,b])=>`<dt>${e(a)}</dt><dd>${e(b)}</dd>`).join('')}</dl></details>`:''}
+  ${!adm()||x.locale?'':x.stato==='aperta'?`<div class="f"><label for="ri${x.id}">Risposta (facoltativa)</label><input type="text" id="ri${x.id}"></div><button class="btn main full" data-chiudi="${x.id}">Segna come evasa</button>`:`<button class="btn full" data-riapri="${x.id}">Riapri</button>`}</div>`}).join('')||(fs==='evasa'&&!EVASE?'<p class="nota">Carico…</p>':vuoto('Nessuna richiesta')))}
+
+/* ---------- file di Mexal e stampe ---------- */
+const COL=[['prov','Provincia'],['loc','Località'],['ag','Agente'],['tipo','Tipo di attrezzatura'],['art','Modello'],['res','Residuo']];
+let pre=null,aperto='',cercaP='',esito='',arts=null,occupato='';
+const nuoviF=()=>({tolti:{res:['0']},mano:[]}),FF={};
+const tipoDa=d=>/^(SPATOL|VASCH|PORTA ?CONI|PORTAPAL|EUROSUPP|SUPPORTO|CESTELL|CARTELL|CAVALLETT|ADESIV|COPERCHI|INSEGNA|SEDI|TAVOL|OMBREL|GAZEBO|GETTAC|TEGLIE|SPECCHIO|VELA|SOFT GR)/i.test(d)?'accessorio':/\bORZ|DELIX/i.test(d)?'orzina':/SCALDAC|FRULLAT|MONTAPANNA|PIASTRA|GRIGLIA|CREPIER|PORZIONAT/i.test(d)?'altro':/FORN(O|ETTO)/i.test(d)?'forno':/SOFT ICE|MACCHINA SOFT|GRANIT|SORBY|MANTECATORE|MANTY|PASTORIZZ/i.test(d)?'soft':/VETRIN|FESTIVAL|ISETTA|ISABELLA/i.test(d)?'vetrina':/C[O0]NS|\bESP|ISOLA|FREEZER|IGLOO|ICE CUBE|VIC ?22|CANTINETTA|CARRETT|CARRELLO|FROST|UGUR|GLOBO|SLANT|ARMADIO|AVANCASSA|CONGELATORE/i.test(d)?'banco':'accessorio';
+const script=u=>new Promise((ok,no)=>{if($(`script[src="${u}"]`))return ok();const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>{s.remove();no(Error('Serve la linea per leggere il file'))};document.head.append(s)});
+const respira=()=>new Promise(r=>setTimeout(r,30));
+function lavoro(t){occupato=t;const l=$('#lav');if(l)l.textContent=t}
+async function preparaTipi(){if(arts)return;arts={};for(let i=0;;i+=1000){const l=await sel(sb.from('articoli').select('codice,tipo').order('codice').range(i,i+999));for(const a of l)arts[a.codice]=a.tipo;if(l.length<1000)break}}
+const chiave=r=>[r.cod,r.art,r.ind,r.loc].join('|');
+const rigaF=r=>{r.k=chiave(r);r.tipo=r.tipo||arts[r.art]||tipoDa(r.d);r.res=String(r.residuo);return r};
+async function leggiExcel(f,fonte){
+  await script(XLS);lavoro('Leggo il file…');await respira();
+  const w=XLSX.read(await f.arrayBuffer(),{sheets:['Movimentato'],cellFormula:false,cellHTML:false,cellText:false,cellStyles:false}),s=w.Sheets.Movimentato;
+  if(!s)throw Error('Non è il file dei comodati: manca il foglio "Movimentato".');
+  const t=XLSX.utils.sheet_to_json(s,{header:1,raw:true,defval:null}),h=(t[1]||[]).map(x=>norm(x).trim());
+  if(!/^cod.?cliente/.test(h[0]||'')||!/mov/.test(h[16]||'')||!/resa/.test(h[17]||'')||h[18]!=='residuo')throw Error('Le colonne del file non sono quelle solite: fammelo vedere prima di caricarlo.');
+  const x=v=>String(v??'').trim(),n=v=>{const k=Math.round(Number(v||0));if(!Number.isFinite(k))throw Error('Nel file c\'è una quantità che non è un numero: '+v);return k};
+  const righe=t.slice(2).filter(r=>x(r[0])).map(r=>rigaF({cod:typeof r[0]==='number'?r[0].toFixed(5):x(r[0]),nome:x(r[1]),ind:x(r[2]),loc:x(r[3]),prov:x(r[4]),tel:x(r[5]),ag:x(r[6]),art:x(r[10]),d:x(r[12]),mov:n(r[16]),resa:n(r[17]),residuo:n(r[18])}));
+  if(fonte==='ferrero'&&righe.length>10000)throw Error('Questo sembra il file generale, non quello Ferrero.');
+  if(fonte==='generale'&&righe.length<10000&&!confirm(`Il file ha solo ${nr(righe.length)} righe: il generale di solito ne ha più di 30.000. Vado avanti lo stesso?`))throw Error('Caricamento fermato.');
+  return righe}
+// una riga della stampa "scheda movimenti di magazzino". Codice articolo = primi 12 caratteri
+const RXM=/^(.*?)\s*(\d{3}\.\d{5})\s+(\d{3}\.\d{5})?\s*(\d\d)\/(\d\d)\/(\d\d)\s*\*?\s+\*?\w+\s+(\d+)\s*\/\s*(\d+)\s+\w+\s+((?:\d+\*)?-?[\d.]+(?:,\d+)?)\s+(.*)$/;
+function rigaStampa(items){
+  let t='',cod='',taglio=null;const x0=items[0].x;
+  for(const i of items){if(taglio===null&&i.s.trim()&&i.x>x0+28){taglio=t.length;cod=t.trim()}t+=i.s}
+  const m=t.trimEnd().match(RXM);if(!m)return null;
+  let testa=m[1].trimEnd(),art,d;
+  if(cod.length<=12&&taglio<=testa.length){art=cod;d=testa.slice(taglio).trim()}else{art=testa.slice(0,12).trim();d=testa.slice(12).trim()}
+  const z=m[10].match(/E\s+(?:\S*,\S*\s+)+(\d+)\s+(\d+)/);
+  return [m[7],+m[8],`20${m[6]}-${m[5]}-${m[4]}`,m[2],art,d||art,m[9].split('*').reduce((t,v)=>t*Number(v.replace(/\./g,'').replace(',','.')),1),z?z[1]:'',z?z[2]:'',m[3]||'',false]}
+async function leggiStampa(f){
+  await script(PDFJS+'pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';
+  const d=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise,out=[],strane=[];let titolo=false;
+  for(let p=1;p<=d.numPages;p++){
+    if(p%5===1){lavoro(`Leggo la stampa: pagina ${p} di ${d.numPages}`);await respira()}
+    const g=await d.getPage(p),t=await g.getTextContent();let r=[],y=null;
+    const chiudi=()=>{const s=r.map(i=>i.s).join('');if(/MOVIMENTI DI MAGAZZINO/.test(s))titolo=true;if(/\d{3}\.\d{5}/.test(s)&&/\d\d\/\d\d\/\d\d/.test(s)){const m=rigaStampa(r);m&&Number.isInteger(m[6])?out.push(m):strane.push(s.trim())}r=[]};
+    for(const i of t.items){const yy=Math.round(i.transform[5]);if(y!==null&&Math.abs(yy-y)>1&&r.length)chiudi();y=yy;if(i.str)r.push({x:i.transform[4],s:i.str})}
+    if(r.length)chiudi();g.cleanup()}
+  if(!titolo||!out.length)throw Error('Non è la "Stampa scheda movimenti di magazzino" di Mexal, o è vuota.');
+  if(strane.length)throw Error(`${strane.length} righe della stampa non si leggono, quindi non carico niente. La prima: ${strane[0].slice(0,120)}`);
+  return out}
+const errMag=r=>{const m=r[7]+'-'+r[8];return !(r[0]==='2'?['3-1','25-24']:['1-3','24-25','3-1','25-24']).includes(m)};
+async function apriFile(t,f){
+  esito='';lavoro('Leggo il file…');disegna();
+  try{
+    await preparaTipi();
+    if(t!=='stampa'){const righe=await leggiExcel(f,t),v=(await sel(sb.from('impostazioni').select('valore').eq('chiave','filtri_'+t).maybeSingle())).valore;FF[t]={tolti:{...v.tolti},mano:[...v.mano]};pre={t,righe,nome:f.name,data:iso(new Date(f.lastModified))}}
+    else{
+      const st=await leggiStampa(f),imp=D.agg,date=st.map(r=>r[2]).sort(),rec=st.filter(r=>{const l=imp[r[7]==='24'||r[7]==='25'?'ferrero':'generale'];return l&&r[2]>l&&!errMag(r)});
+      const info=new Map();for(const c of D.cli.values())info.set(c.cod,c);const manca=[...new Set(rec.map(r=>r[3]).filter(c=>!info.has(c)))];
+      for(let i=0;i<manca.length;i+=100)for(const c of await sel(sb.from('comodati').select('cod,ragione,localita,prov,agente').in('cod',manca.slice(i,i+100)).limit(1000)))info.set(c.cod,{nome:c.ragione,loc:c.localita,prov:c.prov,ag:c.agente});
+      const ag=Object.fromEntries((await sel(sb.from('agenti').select('codice,nome'))).map(a=>[a.codice,a.nome]));
+      FF.stampa={tolti:{},mano:[]};
+      pre={t,st,nome:f.name,dal:date[0],al:date[date.length-1],err:st.filter(errMag),nuovi:manca.filter(c=>!info.has(c)),nomi:{},righe:rec.map((r,i)=>{const c=info.get(r[3])||{nome:'Cliente nuovo '+r[3],loc:'',prov:'',ag:ag[r[9]]||''},rit=r[0]==='2'||r[7]==='3'||r[7]==='25';
+        return Object.assign(rigaF({cod:r[3],nome:c.nome,ind:'',loc:c.loc,prov:c.prov,ag:c.ag,art:r[4],d:r[5],residuo:rit?-r[6]:r[6]}),{k:'r'+i,r,b:r[0]+'/'+r[1]+' del '+dt(r[2])})})}}
+    aperto=cercaP='';mostra=60;
+  }catch(x){esito=`<div class="avv r"><b>File non caricato.</b> ${e(x.message||x)}</div>`}
+  occupato='';vai()}
+function calcola(){const T=FF[pre.t].tolti,S=COL.map(([k])=>[k,new Set(T[k]||[])]),M=new Set(FF[pre.t].mano);const passa=(r,s)=>S.every(([k,v])=>k===s||!v.has(r[k]));return{passa,entra:r=>passa(r)&&!M.has(r.k),M}}
+const nomeV=(k,v)=>k==='tipo'?D.tipi[v]||v:k==='res'?v+(v<0&&pre.t!=='stampa'?' (errore)':v==='0'?' (tutto reso)':''):v||'(vuoto)';
+function vPre(){
+  const F=FF[pre.t],{passa,entra,M}=calcola(),k=norm(cercaP).trim(),l=pre.righe.filter(r=>passa(r)&&(!k||norm(r.cod+' '+r.nome+' '+r.d+' '+r.art).includes(k))),n=pre.righe.reduce((s,r)=>s+entra(r),0),st=pre.t==='stampa';
+  let sc='';if(aperto){const m=new Map(),et={};for(const r of pre.righe)if(passa(r,aperto)){m.set(r[aperto],(m.get(r[aperto])||0)+1);if(aperto==='art')et[r.art]=r.d+' ('+r.art+')'}const tolti=new Set(F.tolti[aperto]||[]);for(const v of tolti)if(!m.has(v))m.set(v,0);
+    const vv=[...m.keys()].map(v=>[v,et[v]||nomeV(aperto,v)]).sort((a,b)=>aperto==='res'?a[0]-b[0]:a[1].localeCompare(b[1]));
+    sc=`<div class="scelte"><div class="az" style="margin:0 0 4px"><button class="btn" data-tutti="1">Tutti</button><button class="btn" data-tutti="0">Nessuno</button></div>${vv.length>15?'<input type="search" id="cercav" placeholder="Cerca un valore" aria-label="Cerca un valore">':''}${vv.map(([v,t])=>`<label class="sp" data-t="${e(norm(t))}"><input type="checkbox" data-val="${e(v)}" ${tolti.has(v)?'':'checked'}><span>${e(t)}</span><small>${nr(m.get(v))} rig${m.get(v)===1?'a':'he'}</small></label>`).join('')}</div>`}
+  return `<button class="btn" data-lascia>Annulla</button><div class="card" style="margin-top:10px"><h3>${{ferrero:'File Ferrero',generale:'File generale',stampa:'Stampa movimenti'}[pre.t]}: cosa carico?</h3>
+  ${st?`<p class="nota">${nr(pre.st.length)} righe, dal ${dt(pre.dal)} al ${dt(pre.al)}. ${pre.righe.length?`${nr(pre.righe.length)} sono più recenti del file Mexal e cambiano subito le quantità: le vedi qui sotto. Le altre vanno`:'Sono tutte già comprese nel file Mexal: non cambiano le quantità, vanno solo'} nello storico dei clienti. Le bolle già caricate non si contano due volte.</p>
+   ${pre.err.length?`<div class="avv r"><b>${pre.err.length} ${pre.err.length===1?'riga ha':'righe hanno'} il magazzino sbagliato</b> e non contano: controllale in Mexal.${pre.err.slice(0,20).map(r=>`<br>Bolla ${r[0]}/${r[1]} del ${dt(r[2])}, cliente ${e(r[3])}, ${e(r[5])}: ${r[7]?'da '+r[7]+' a '+r[8]:'magazzino incompleto'}`).join('')}${pre.err.length>20?'<br>e altre '+(pre.err.length-20)+', le trovi in Anomalie':''}</div>`:''}
+   ${pre.nuovi.length?`<div class="avv"><b>${pre.nuovi.length===1?'C\'è un cliente nuovo':'Ci sono clienti nuovi'}.</b> Nella stampa c'è solo il codice: scrivi il nome, oppure si completa da solo col prossimo file generale.</div>${pre.nuovi.map(c=>`<div class="f"><label for="u${e(c)}">Nome del cliente ${e(c)} (facoltativo)</label><input type="text" id="u${e(c)}" data-nomen="${e(c)}" value="${e(pre.nomi[c]||'')}"></div>`).join('')}`:''}`
+  :pre.riv?'<p class="nota">Cambi i filtri dell\'ultimo file caricato, senza ricaricarlo.</p>':`<p class="nota">Apri una colonna e togli la spunta a quello che non vuoi. I filtri restano salvati per il prossimo file.</p>${inp('pdata','Data di estrazione da Mexal','date',pre.data)}`}
+  ${st&&!pre.righe.length?'':`<div class="cols">${COL.map(([c,t])=>{const z=(F.tolti[c]||[]).length;return `<button data-col="${c}" aria-expanded="${aperto===c}" class="${z?'on':''}">${st&&c==='res'?'Quantità':t}<small>${z?(z===1?'1 valore tolto':nr(z)+' valori tolti'):'tutto'}</small></button>`}).join('')}</div>${sc}
+  <button class="btn" data-pulisci style="margin-top:10px">Rimetti i filtri di partenza</button>`}</div>
+  ${st&&!pre.righe.length?'':`<input type="search" id="cercap" value="${e(cercaP)}" placeholder="Cerca cliente, codice o modello" aria-label="Cerca nel file">
+  <p class="nota">${nr(l.length)} righe dopo i filtri. Togli la spunta per lasciarne fuori una sola.</p>
+  ${l.length?`<div class="list">${l.slice(0,mostra).map(r=>`<label class="row" style="cursor:pointer"><input type="checkbox" class="ck" data-mano="${e(r.k)}" ${M.has(r.k)?'':'checked'}><span class="t"><b>${e(r.d)}</b><small>${e(r.nome)}, ${e(r.loc)}${r.prov?' ('+e(r.prov)+')':''}</small><small>${e(r.ag)}${r.b?', bolla '+e(r.b):''}</small></span><span class="q" ${r.residuo<0?'style="color:var(--red)"':''}>${r.residuo}</span></label>`).join('')}</div>`:vuoto('Nessuna riga con questi filtri')}
+  ${l.length>mostra?'<button class="btn full" data-altri style="margin-bottom:10px">Mostra altre</button>':''}`}
+  <div class="fondo"><span id="lav">${occupato||(st?`<b>${nr(pre.st.length-pre.err.length-pre.righe.length+n)}</b> righe da caricare`:`<b>${nr(n)}</b> righe entrano, <b>${nr(pre.righe.length-n)}</b> restano fuori`)}</span><button class="btn main" id="carica" ${(n||st)&&!occupato?'':'disabled'}>${pre.riv?'Salva i filtri':'Carica nel portale'}</button></div>`}
+async function mandaLotto(righe){const lotto=crypto.randomUUID(),p=[];for(let i=0;i<righe.length;i+=2000)p.push(righe.slice(i,i+2000));let f=0;const uno=async()=>{for(;p.length;){const {error}=await sb.from('caricamento').insert({lotto,dati:p.shift()});if(error)throw error;lavoro(`Carico: ${nr(Math.min(righe.length,++f*2000))} righe su ${nr(righe.length)}`)}};await Promise.all([uno(),uno(),uno()]);return lotto}
+async function conferma(){
+  const {entra}=calcola(),F=FF[pre.t],quale=pre.t;occupato='Preparo…';$('#carica').disabled=true;lavoro('Preparo…');
+  try{
+    if(pre.riv){const n=await rpc('salva_filtri',{p_fonte:quale,p_filtri:F});esito=`<div class="avv g"><b>Filtri salvati.</b> ${nr(n)} righe visibili nel portale.</div>`}
+    else if(quale==='stampa'){
+      const fuori=new Set(pre.righe.filter(r=>!entra(r)).map(r=>r.r)),lotto=await mandaLotto(pre.st.map(r=>fuori.has(r)?[...r.slice(0,10),true]:r));lavoro('Aggiorno il portale…');
+      const x=await rpc('applica_stampa',{p_lotto:lotto,p_nomi:pre.nomi});
+      esito=`<div class="avv g"><b>${nr(x.nuove)} righe nuove caricate</b>${x.gia_caricate?`, ${nr(x.gia_caricate)} c'erano già`:''}. ${x.in_attesa?`${nr(x.in_attesa)} cambiano le quantità in attesa del prossimo file.`:'Le quantità non cambiano.'}</div>${x.confermati?`<div class="avv g"><b>${x.confermati} ritiri verificati</b> col numero di bolla.</div>`:''}${x.gia_in_mexal?`<div class="avv"><b>${x.gia_in_mexal} da controllare in Ritiri.</b> In Mexal c'è già una bolla: dimmi se è quel ritiro.</div>`:''}${x.errori?`<div class="avv r"><b>${x.errori} righe con magazzino sbagliato</b>: le trovi in Anomalie.</div>`:''}`}
+    else{
+      const estr=$('#pdata').value;if(!estr)throw Error('Metti la data di estrazione.');
+      const lotto=pre.lotto||(pre.lotto=await mandaLotto(pre.righe.map(r=>[r.cod,r.nome,r.ind,r.loc,r.prov,r.tel,r.ag,r.art,r.d,r.mov,r.resa,r.residuo])));lavoro('Aggiorno il portale…');
+      const a={p_lotto:lotto,p_fonte:quale,p_estratto:estr,p_nome:pre.nome,p_filtri:F};let x;
+      try{x=await rpc('applica_file',a)}catch(er){if(!/più vecchio|incompleto/.test(er.message)||!confirm(er.message+'. Carico lo stesso?'))throw er;x=await rpc('applica_file',{...a,p_forza:true})}
+      esito=`<div class="avv g"><b>${nr(x.entrate)} righe caricate</b>, ${nr(x.righe-x.entrate)} lasciate fuori dai filtri.</div>${x.confermati?`<div class="avv g"><b>${x.confermati} ritiri confermati</b> e segnati come verificati.</div>`:''}${x.non_scaricati?`<div class="avv r"><b>${x.non_scaricati} non scaricati da Mexal.</b> Sono tornati in Da inserire con l'avviso.</div>`:''}${x.gia_in_mexal?`<div class="avv"><b>${x.gia_in_mexal} da controllare in Ritiri.</b> Mexal mostra già una resa: dimmi se è quel ritiro.</div>`:''}`}
+    pre=null;occupato='';arts=null;await carica();vai();
+  }catch(x){occupato='';$('#carica').disabled=false;lavoro('');$('#lav').innerHTML=`<span style="color:var(--red)">${e(x.message||x)}</span>`}}
+async function rivedi(t){lavoro('Leggo le righe…');try{const x=await rpc('righe_file',{p_fonte:t}),v=(await sel(sb.from('impostazioni').select('valore').eq('chiave','filtri_'+t).maybeSingle())).valore;
+  FF[t]={tolti:{...v.tolti},mano:[...v.mano]};pre={t,riv:1,righe:x.righe.map(([cod,nome,ind,loc,prov,tel,ag,art,d,mov,resa,residuo,tipo])=>rigaF({cod,nome,ind,loc,prov,tel,ag,art,d,mov,resa,residuo,tipo}))};aperto=cercaP='';mostra=60;occupato='';vai()}catch(x){occupato='';avviso(x)}}
+function vFile(){
+  if(pre)return vPre();if(!IMP){IMP=[];sel(sb.from('importazioni').select('fonte,estratto_il,nome_file,righe,caricato_il').order('id',{ascending:false}).limit(8)).then(x=>{IMP=x;if(tab==='file'&&!pre)disegna()}).catch(()=>{})}
+  const sc=(t,l,m,ac)=>`<label class="btn ${m} full">${l}<input type="file" data-file="${t}" accept="${ac}" hidden></label>`;
+  return `${occupato?`<div class="avv" id="lav" role="status">${e(occupato)}</div>`:''}${esito}<div class="card"><h3>File comodati di Mexal</h3><dl class="kv"><dt>Generale</dt><dd>${D.agg.generale?'dati del '+dt(D.agg.generale):'mai caricato'}</dd><dt>Ferrero</dt><dd>${D.agg.ferrero?'dati del '+dt(D.agg.ferrero):'mai caricato'}</dd></dl>
+  <p class="nota">Prima di caricarlo lo filtri come in Excel e decidi cosa entra.</p>${sc('generale','Scegli il file generale','main','.xlsm,.xlsx')}${sc('ferrero','Scegli il file Ferrero','','.xlsm,.xlsx')}
+  ${D.agg.generale||D.agg.ferrero?`<div class="az">${D.agg.generale?'<button class="btn" data-riv="generale">Rivedi i filtri del generale</button>':''}${D.agg.ferrero?'<button class="btn" data-riv="ferrero">Rivedi i filtri Ferrero</button>':''}</div>`:''}</div>
+  <div class="card"><h3>Stampa dei movimenti</h3><p class="nota">La stampa PDF "Scheda movimenti di magazzino", consegne o ritiri, di un giorno o di più anni. Le bolle più recenti del file aggiornano le quantità, quelle vecchie vanno solo nello storico. ${D.agg.generale?'':'<b>Carica prima il file generale.</b>'}</p>${sc('stampa','Scegli la stampa PDF','main','.pdf')}</div>
+  ${IMP.length?`<div class="sez">Ultimi file caricati</div><div class="list">${IMP.map(i=>`<div class="row"><span class="t"><b>${i.fonte==='ferrero'?'Ferrero':'Generale'}, dati del ${dt(i.estratto_il)}</b><small>${e(i.nome_file)}, ${nr(i.righe)} righe, caricato il ${dto(i.caricato_il)}</small></span></div>`).join('')}</div>`:''}`}
+
+/* ---------- anomalie, visibilita', utenti ---------- */
+function vAnom(){
+  if(!ANOM){ANOM=[];sel(sb.from('movimenti').select('bolla,data,cod,descrizione,quantita,da,al').eq('errore',true).order('data',{ascending:false}).limit(200)).then(x=>{ANOM=x;if(tab==='anom'&&!cl)disegna()}).catch(()=>{})}
+  const cc=[...D.cli.values()],ng=cc.flatMap(c=>c.a.filter(a=>a.q<0&&a.tipo!=='accessorio').map(a=>[c,a])),nt=cc.filter(c=>!c.tel&&pezzi(c));
+  const blocco=(t,l,ap)=>`<details ${ap?'open':''} class="card"><summary>${t} (${nr(l.length)})</summary>${l.length?`<div class="list">${l.slice(0,300).join('')}</div>`:'<p class="nota">Tutto a posto</p>'}</details>`;
+  return blocco('Quantità negative',ng.map(([c,a])=>{const s=c.a.filter(b=>b!==a&&b.tipo===a.tipo&&b.q>0);return `<button class="row" data-cl="${e(c.cod)}"><span class="q" style="color:var(--red)">${a.q}</span><span class="t"><b>${e(a.d)} (${e(a.art)})</b><small>${e(c.nome)}, ${e(c.loc)}</small>${s.length?`<small>forse reso col codice sbagliato: ha anche ${e(s.map(b=>b.q+' '+b.art).join(', '))}</small>`:''}</span></button>`}),1)
+  +blocco('Bolle con magazzino sbagliato',ANOM.map(m=>`<div class="row"><span class="t"><b>Bolla ${e(m.bolla.split('/').slice(1).join('/'))} del ${dt(m.data)}: ${m.da?'da '+e(m.da)+' a '+e(m.al):'magazzino incompleto'}</b><small>${m.quantita} ${e(m.descrizione)}</small><small>${e(cli(m.cod)?.nome||'Cliente')} ${e(m.cod)}</small></span></div>`),1)
+  +blocco('Clienti con attrezzatura ma senza telefono',nt.map(c=>`<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${e(c.loc)}, ${e(c.ag)}</small></span></button>`))}
+let VIS=null;
+function vVis(){if(!VIS){Promise.all([sel(sb.from('tipi').select('*').order('ordine')),sel(sb.from('impostazioni').select('valore').eq('chiave','mostra_negativi').maybeSingle())]).then(([t,n])=>{VIS={t,n:n.valore===true};if(tab==='vis')disegna()}).catch(avviso);return '<p class="nota">Carico…</p>'}
+  return `<p class="nota">Scegli cosa vedono autisti e agenti. Tu vedi sempre tutto.</p><div class="card"><h3>Attrezzature visibili</h3>${VIS.t.map(t=>`<label class="sp"><input type="checkbox" data-vis="${t.tipo}" ${t.visibile?'checked':''}> ${e(t.nome)}</label>`).join('')}<p class="nota">Gli accessori restano comunque proposti all'autista durante il ritiro.</p></div><div class="card"><h3>Errori di Mexal</h3><label class="sp"><input type="checkbox" id="neg" ${VIS.n?'checked':''}> Mostra anche le quantità negative</label></div>`}
+let fu=null,pwNuova='';
+const agenti=()=>[...new Set([...D.cli.values()].map(c=>c.ag).filter(Boolean))].sort();
+function vUt(){if(!UT){sel(sb.from('profili').select('*').order('nome')).then(x=>{UT=x;if(tab==='ut')disegna()}).catch(avviso);return '<p class="nota">Carico…</p>'}
+  const cam=u=>`<div class="f"><label for="uruolo">Ruolo</label><select id="uruolo">${opt(RUOLI,u.ruolo)}</select></div><div id="uag" ${u.ruolo==='agente'?'':'hidden'}><span class="l">Quali agenti di Mexal vede</span><div class="scelte" style="margin-bottom:10px">${agenti().map(a=>`<label class="sp"><input type="checkbox" data-uag="${e(a)}" ${u.agenti_mexal.includes(a)?'checked':''}><span>${e(a)}</span></label>`).join('')||'<p class="nota">Gli agenti compaiono dopo il primo file generale.</p>'}</div></div>`;
+  if(fu)return `<button class="btn" data-ufine>Annulla</button><div class="card" style="margin-top:10px"><h3>${fu.id?e(fu.nome):'Nuovo utente'}</h3>${fu.id?`<p class="nota">Nome utente: ${e(fu.username)}</p>`:inp('unome','Nome e cognome')+inp('uuser','Nome utente, senza spazi (es. RossiMario)')}${cam(fu)}<p class="err" id="err" role="alert"></p><button class="btn main full" data-usalva>${fu.id?'Salva':'Crea l\'utente'}</button></div>`;
+  return `${pwNuova}<button class="btn main full" style="margin:0 0 10px" data-unuovo>Nuovo utente</button>`+UT.map(u=>`<div class="card"><div class="az" style="margin:0;justify-content:space-between"><h3>${e(u.nome)}</h3>${u.attivo?bdg(RUOLI[u.ruolo]):bdg('Disattivato','r')}</div><p class="nota">Nome utente: ${e(u.username)}${u.ruolo==='agente'?'<br>Vede: '+e(u.agenti_mexal.join(', ')||'nessun agente'):''}</p><div class="az"><button class="btn" data-umod="${u.id}">Modifica</button><button class="btn" data-upw="${u.id}">Nuova password</button>${u.id===ME.id?'':`<button class="btn" data-ust="${u.id}">${u.attivo?'Disattiva':'Riattiva'}</button>`}</div></div>`).join('')}
+async function gestione(b){const {data,error}=await sb.functions.invoke('gestione-utenti',{body:b});if(error){let m=error.message;try{m=(await error.context.json()).errore||m}catch(_){}throw Error(m)}if(data?.errore)throw Error(data.errore);return data}
+const mostraPw=(n,u,p)=>`<div class="avv g"><b>Password provvisoria di ${e(n)}</b><br>Nome utente: <b>${e(u)}</b><br>Password: <b>${e(p)}</b><br>La cambia al primo accesso. Copiala adesso: poi non si vede più.</div>`;
+async function salvaUt(b){const er=m=>$('#err').textContent=m,ruolo=$('#uruolo').value,ag=ruolo==='agente'?$$('[data-uag]:checked').map(x=>x.dataset.uag):[];if(ruolo==='agente'&&!ag.length)return er('Scegli almeno un agente.');b.disabled=true;
+  try{if(fu.id)await gestione({azione:'modifica',id:fu.id,ruolo,agenti_mexal:ag});else{const nome=$('#unome').value.trim(),username=$('#uuser').value.trim();if(!nome)throw Error('Scrivi nome e cognome.');const r=await gestione({azione:'crea',nome,username,ruolo,agenti_mexal:ag});pwNuova=mostraPw(nome,username,r.password)}UT=fu=null;vai()}catch(x){b.disabled=false;er(x.message)}}
+
+/* ---------- disegno ed eventi ---------- */
+const VISTE={cerca:vCerca,rich:vRich,miei:vMiei,rit:vRit,file:vFile,anom:vAnom,vis:vVis,ut:vUt};
+function linea(){const l=$('#linea'),n=CODA.length,off=OFF||!navigator.onLine;l.hidden=!off&&!n;l.textContent=[off?`Senza linea: vedi i dati salvati${letto?' il '+dto(letto):''}.`:'',n?`${n} ${n===1?'invio aspetta':'invii aspettano'} sul telefono.`:''].filter(Boolean).join(' ')}
+function avviso(x){ok=senzaRete(x)?'Serve la linea per questa operazione.':e(x.message||x);okT='r';disegna()}
+function disegna(){
+  linea();const nn={rit:RIT?.length,rich:adm()?RIC.length:0,miei:CODA.length};
+  $('#tabs').innerHTML=TAB[ME.ruolo].map(([k,t])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${t}${nn[k]?`<span class="n">${nn[k]}</span>`:''}</button>`).join('');
+  const v=form==='rich'?vRichN:form!==null?vRitiro:cl?vCliente:VISTE[tab];
+  $('#m').innerHTML=(ok?`<div class="avv ${okT}" role="status">${ok}</div>`:'')+v();ok='';okT='g';
+  if(form==='rich'){rcli();rdyn()}else if(form!==null){foto=[];tratto=false;mats();firma()}else if(cl&&cli(cl))vStorico()}
+function vai(){disegna();scrollTo(0,0)}
+const pulito=()=>form===null||confirm('Lasci la scheda senza inviarla?');
+document.addEventListener('click',async v=>{
+  const b=v.target.closest('button');if(!b||!ME)return;const d=b.dataset;
+  try{
+  if(d.tab){if(!pulito())return;tab=d.tab;cl=form=pre=fu=null;pwNuova='';esito='';mostra=60;vai();if(!RIT&&adm())RIT=[]}
+  else if('altri'in d){mostra+=100;disegna()}
+  else if(d.cl){cl=d.cl;vai()}
+  else if('back'in d){cl=null;vai()}
+  else if('annulla'in d){if(!pulito())return;form=null;vai()}
+  else if(d.form){form=/^\d+$/.test(d.form)?+d.form:d.form;if(form==='rich')fr={tipo:'ritiro',cod:cl||''};vai()}
+  else if('cambia'in d){fr.cod='';rcli();rdyn()}
+  else if(d.tfoto){foto.splice(+d.tfoto,1);mostraFoto()}
+  else if(b.id==='inviaR')await inviaRitiro(b);
+  else if(b.id==='inviaS')await inviaRich(b);
+  else if('riprova'in d){b.disabled=true;const n=await svuotaCoda();await carica();ok=n?`${n} ${n===1?'invio partito':'invii partiti'}.`:'Non sono ancora partiti.';okT=n?'g':'r';disegna()}
+  else if(d.media)await media(d.media);
+  else if(d.sub){sub=d.sub;mostra=60;disegna()}
+  else if(d.seg){if(d.seg==='annulla'&&!confirm('Annulli questo ritiro? Resta in Archivio come annullato e il banco torna al cliente.'))return;b.disabled=true;const s=await rpc('segna_ritiro',{p_id:d.id,p_azione:d.seg});await carica();ok={inserito:'Spostato in Archivio.',contabilizzato:'Archiviato e verificato.',da_inserire:'Rimesso in Da inserire.',annullato:'Ritiro annullato.'}[s];if(d.seg==='altro_ritiro')ok='Va bene, questo ritiro resta da inserire.';disegna()}
+  else if(d.chiudi){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.chiudi,p_risposta:$('#ri'+d.chiudi).value});await carica();ok='Richiesta segnata come evasa.';disegna()}
+  else if(d.riapri){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.riapri,p_riapri:true});await carica();ok='Richiesta riaperta.';fs='aperta';disegna()}
+  else if(d.riv)await rivedi(d.riv);
+  else if('lascia'in d){pre=null;vai()}
+  else if(d.col){aperto=aperto===d.col?'':d.col;disegna()}
+  else if(d.tutti){FF[pre.t].tolti[aperto]=+d.tutti?[]:[...new Set(pre.righe.map(r=>r[aperto]).concat(FF[pre.t].tolti[aperto]||[]))];disegna()}
+  else if('pulisci'in d){FF[pre.t]=pre.t==='stampa'?{tolti:{},mano:[]}:nuoviF();disegna()}
+  else if(b.id==='carica')await conferma();
+  else if('unuovo'in d){fu={ruolo:'autista',agenti_mexal:[]};pwNuova='';vai()}
+  else if('ufine'in d){fu=null;vai()}
+  else if(d.umod){fu=UT.find(u=>u.id===d.umod);pwNuova='';vai()}
+  else if('usalva'in d)await salvaUt(b);
+  else if(d.upw){const u=UT.find(u=>u.id===d.upw);if(!confirm(`Creo una password nuova per ${u.nome}? Quella di adesso smette di funzionare.`))return;const r=await gestione({azione:'reimposta',id:u.id});pwNuova=mostraPw(u.nome,u.username,r.password);UT=null;vai()}
+  else if(d.ust){const u=UT.find(u=>u.id===d.ust);if(!confirm((u.attivo?'Disattivo ':'Riattivo ')+u.nome+'?'))return;await gestione({azione:'stato',id:u.id,attivo:!u.attivo});UT=null;disegna()}
+  }catch(x){b.disabled=false;avviso(x)}});
+let attesa;
+document.addEventListener('input',v=>{const t=v.target;
+  if(t.dataset.nomen)pre.nomi[t.dataset.nomen]=t.value;
+  if(t.id==='pdata')pre.data=t.value;
+  if(t.id==='rq')rsel();
+  if(t.id==='cercav'){const k=norm(t.value);$$('.scelte [data-t]').forEach(x=>x.hidden=!x.dataset.t.includes(k))}
+  if(['q','cercap','qa'].includes(t.id)){if(t.id==='q')q=t.value;else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(()=>{const p=$('#'+t.id)?.selectionStart;disegna();const n=$('#'+t.id);if(n){n.focus();n.setSelectionRange(p,p)}},180)}});
+document.addEventListener('change',async v=>{const t=v.target;try{
+  if(t.dataset.file){const f=t.files[0];if(f)await apriFile(t.dataset.file,f)}
+  else if(t.id==='pv'){pv=t.value;mostra=60;disegna()}
+  else if(t.id==='cq')mats();
+  else if(t.id==='rt'){fr.tipo=t.value;rcli();rdyn()}
+  else if(t.id==='rc'){fr.cod=t.value;rcli();rdyn()}
+  else if(t.id==='anno')$$('#annol input').forEach(x=>x.checked=t.checked);
+  else if(t.id==='fs'){fs=t.value;disegna()}else if(t.id==='ft'){ft=t.value;disegna()}else if(t.id==='fo'){fo=t.value;disegna()}
+  else if(t.dataset.val!==undefined){const T=FF[pre.t].tolti,x=t.dataset.val,y=$('.scelte').scrollTop,k=$('#cercav')?.value||'';T[aperto]=t.checked?(T[aperto]||[]).filter(z=>z!==x):[...T[aperto]||[],x];disegna();if(k){$('#cercav').value=k;$('#cercav').dispatchEvent(new Event('input',{bubbles:true}))}$('.scelte').scrollTop=y}
+  else if(t.dataset.mano){const f=FF[pre.t],x=t.dataset.mano;f.mano=t.checked?f.mano.filter(z=>z!==x):[...f.mano,x];disegna()}
+  else if(t.dataset.vis){const {error}=await sb.from('tipi').update({visibile:t.checked}).eq('tipo',t.dataset.vis);VIS=null;if(error)throw error}
+  else if(t.id==='neg'){const {error}=await sb.from('impostazioni').update({valore:t.checked}).eq('chiave','mostra_negativi');VIS=null;if(error)throw error}
+  else if(t.id==='uruolo')$('#uag').hidden=t.value!=='agente';
+  else if(t.id==='ffoto'){for(const f of [...t.files].slice(0,6-foto.length))foto.push(await riduci(f).catch(()=>{$('#err').textContent='Foto non leggibile, riprova.'}));foto=foto.filter(Boolean);t.value='';mostraFoto()}
+  }catch(x){avviso(x)}});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+avvia();
