@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-23l',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-23n',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -32,7 +32,7 @@ async function rpc(f,a){const {data,error}=await sb.rpc(f,a);if(error)throw erro
 async function sel(p){const {data,error}=await p;if(error)throw error;return data}
 
 /* ---------- accesso ---------- */
-function schermo(id){for(const s of ['#s-login','#s-pass','#s-app'])$(s).hidden=s!==id}
+function schermo(id){for(const s of ['#s-login','#s-pass','#s-app'])$(s).hidden=s!==id;instAgg()}
 $('#f-login').onsubmit=async v=>{v.preventDefault();const m=$('#l-msg');m.textContent='';
   const {error}=await sb.auth.signInWithPassword({email:$('#l-user').value.trim().toLowerCase()+'@'+DOMINIO,password:$('#l-pass').value});
   if(error)return m.textContent=/invalid/i.test(error.message)?'Nome utente o password non corretti':senzaRete(error)?'Manca la linea, riprova.':/ban/i.test(error.message)?'Accesso disattivato. Chiama l\'ufficio.':error.message;
@@ -449,7 +449,7 @@ function disegna(){
   $('#tabs').innerHTML=TAB[ME.ruolo].map(([k,t])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${t}${nn[k]?`<span class="n">${nn[k]}</span>`:''}</button>`).join('');
   const v=form==='rich'?vRichN:form!==null?vRitiro:cl?vCliente:VISTE[tab];
   $('#m').innerHTML=(ok?`<div class="avv ${okT}" role="status">${ok}</div>`:'')+v();ok='';okT='g';
-  $$('[data-mis]').forEach(x=>x.indeterminate=true);
+  $$('[data-mis]').forEach(x=>x.indeterminate=true);instAgg();
   if(form==='rich'){rcli();rdyn()}else if(form!==null){foto=[];tratto=false;mats();firma()}else if(cl&&cli(cl))vStorico()}
 function vai(){disegna();scrollTo(0,0)}
 const pulito=()=>form===null||confirm('Lasci la scheda senza inviarla?');
@@ -517,5 +517,33 @@ document.addEventListener('change',async v=>{const t=v.target;try{
   else if(t.id==='uruolo')$('#uag').hidden=t.value!=='agente';
   else if(t.id==='ffoto'){for(const f of [...t.files].slice(0,6-foto.length))foto.push(await riduci(f).catch(()=>{$('#err').textContent='Foto non leggibile, riprova.'}));foto=foto.filter(Boolean);t.value='';mostraFoto()}
   }catch(x){avviso(x)}});
+/* installa come app */
+const INST={ev:null,KNO:'com_inst_no',KOK:'com_inst_ok'};
+const instApp=()=>matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: minimal-ui)').matches||navigator.standalone===true;
+function instTipo(){const ua=navigator.userAgent,ios=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(INST.ev)return 'auto';
+  if(ios)return /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)?'ios2':'ios';
+  if(/Android/.test(ua)&&/Firefox/.test(ua))return 'ffa';
+  if(/Macintosh/.test(ua)&&/Safari/.test(ua)&&!/Chrome|Chromium|Edg|Firefox/.test(ua))return 'mac';
+  return null}
+function instAgg(){const el=$('#inst');let ok=!instApp()&&!!instTipo();
+  if(ok){let no=0,fatto=false;try{no=+localStorage.getItem(INST.KNO)||0;fatto=!!localStorage.getItem(INST.KOK)}catch(e){}
+    if(fatto&&instTipo()!=='auto')ok=false;
+    if(Date.now()-no<30*864e5)ok=false}
+  if(ok)ok=!$('#s-login').hidden||(!$('#s-app').hidden&&!!ME&&tab===TAB[ME.ruolo][0][0]&&!cl&&form===null);
+  el.hidden=!ok;document.body.classList.toggle('hasinst',ok)}
+const INST_G={
+  ios:'<ol><li>Tocca <b>Condividi</b> <span class="ico">⬆︎</span> nella barra in basso di Safari.</li><li>Scorri e tocca <b>Aggiungi alla schermata Home</b>.</li><li>Tocca <b>Aggiungi</b> in alto a destra.</li></ol><p class="nota">L\'icona "Comodati" comparirà tra le tue app.</p>',
+  ios2:'<ol><li>Tocca <b>Condividi</b> <span class="ico">⬆︎</span> (vicino all\'indirizzo, oppure nel menu ⋯).</li><li>Tocca <b>Aggiungi alla schermata Home</b>.</li><li>Tocca <b>Aggiungi</b>.</li></ol><p class="nota">Se non trovi la voce, apri questa pagina con Safari e ripeti.</p>',
+  ffa:'<ol><li>Tocca il menu <b>⋮</b> di Firefox.</li><li>Tocca <b>Installa</b> (o <b>Aggiungi a schermata Home</b>).</li><li>Conferma con <b>Aggiungi</b>.</li></ol>',
+  mac:'<ol><li>Nella barra dei menu di Safari apri <b>File</b>.</li><li>Scegli <b>Aggiungi al Dock</b>.</li><li>Conferma con <b>Aggiungi</b>.</li></ol>'};
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();INST.ev=e;instAgg()});
+addEventListener('appinstalled',()=>{INST.ev=null;try{localStorage.setItem(INST.KOK,'1')}catch(e){}$('#instg').hidden=true;instAgg()});
+$('#inst-x').onclick=()=>{try{localStorage.setItem(INST.KNO,String(Date.now()))}catch(e){}instAgg()};
+$('#inst-b').onclick=async()=>{const t=instTipo();if(!t)return;
+  if(t==='auto'){const ev=INST.ev;INST.ev=null;try{ev.prompt();const r=await ev.userChoice;if(r&&r.outcome==='accepted'){try{localStorage.setItem(INST.KOK,'1')}catch(e){}}}catch(e){}instAgg();return}
+  $('#instg-b').innerHTML=INST_G[t];$('#instg').hidden=false};
+$('#instg-ok').onclick=()=>{$('#instg').hidden=true};
+try{matchMedia('(display-mode: standalone)').addEventListener('change',instAgg)}catch(e){}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 avvia();

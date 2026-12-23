@@ -91,6 +91,12 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--accent);font-weight:60
 option,optgroup{background:var(--surface);color:var(--ink)}
 .voce{border-top:1px solid var(--line);padding:4px 0}.voce:first-of-type{border:0}.vt{display:flex;align-items:center;gap:8px}.vt .sp{flex:1}.vt .btn{flex:none}.vt small{display:block;font-size:14px;color:var(--muted)}.voce .list{margin:6px 0 10px}.mod select{width:200px;flex:none}@media(max-width:560px){.mod{flex-wrap:wrap}.mod .t{flex:1 0 calc(100% - 40px)}.mod select{width:100%}}
 .due{display:grid;grid-template-columns:1fr auto;gap:8px}.due select{width:auto}
+.inst{position:fixed;left:0;right:0;bottom:0;z-index:7;display:flex;align-items:center;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px)) 12px;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 14px rgba(0,0,0,.08)}
+.inst-b{flex:1;max-width:520px;margin-left:auto;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;padding:11px 14px;font-weight:700;font-size:16px;background:#ffd54a;color:#14243a;cursor:pointer}
+.inst-x{flex:none;margin-right:auto;width:42px;height:42px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:26px;line-height:1;cursor:pointer}
+body.hasinst main,body.hasinst #s-login{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+.instg{position:fixed;left:0;right:0;bottom:0;z-index:60;max-width:520px;margin:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.2);padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px))}
+.instg h3{margin:0 0 10px;font-size:22px}.instg ol{margin:0 0 10px;padding-left:22px;line-height:1.45}.instg li{margin-bottom:8px}.instg .ico{display:inline-block;border:1.5px solid currentColor;border-radius:5px;padding:0 5px;font-size:13px;line-height:1.3}
 </style>
 </head>
 <body>
@@ -107,6 +113,8 @@ option,optgroup{background:var(--surface);color:var(--ink)}
 <div class="menu" id="menu" hidden><button class="btn" id="aggiorna">Aggiorna i dati</button><button class="btn" id="cambiapw">Cambia password</button><button class="btn" id="esci">Esci</button></div>
 <div class="linea" id="linea" role="status" hidden></div>
 <main id="m"></main></div>
+<div class="inst" id="inst" hidden><button type="button" class="inst-b" id="inst-b"><span aria-hidden="true">📲</span> Installa come app</button><button type="button" class="inst-x" id="inst-x" aria-label="Chiudi">×</button></div>
+<div class="instg" id="instg" role="dialog" aria-labelledby="instg-t" hidden><h3 id="instg-t">Installa come app</h3><div id="instg-b"></div><button type="button" class="btn main full" id="instg-ok">Ho capito</button></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="app.js"></script>
 </body>
