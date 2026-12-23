@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-23t',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-23u',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -253,7 +253,7 @@ const giorni=(id,v='')=>`<div class="f"><span class="l">Giorno di chiusura</span
 const chiusi=id=>$$(`#${id} input:checked`).map(x=>x.value).join(', ');
 const chiuso=(s,d=new Date())=>!!s&&s.includes(GG[(d.getDay()+6)%7]);
 // apre Google Maps già in navigazione; la posizione la usa Maps, il portale non la chiede e non la vede
-const portami=(i,l,p)=>i?`<a class="btn full" style="text-decoration:none" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent([i,l,p].filter(Boolean).join(', '))}&travelmode=driving&dir_action=navigate" target="_blank" rel="noopener">Portami lì</a>`:'';
+const portami=(i,l,p)=>i?`<a class="btn full" style="text-decoration:none;color:inherit;margin-bottom:10px" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent([i,l,p].filter(Boolean).join(', '))}&travelmode=driving&dir_action=navigate" target="_blank" rel="noopener">Portami lì</a>`:'';
 const tel=t=>`<a href="tel:${e(t.replace(/[^\d+]/g,''))}">${e(t)}</a>`,mappa=(i,l,p)=>`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([i,l,p].filter(Boolean).join(', '))}" target="_blank" rel="noopener">${e([i,l].filter(Boolean).join(', '))}${p?' ('+e(p)+')':''}</a>`;
 const campiCon=([rf,ce,or,ch]=['','','',''])=>`<div class="g2">${inp('rref','Con chi parlare','text',rf)}${inp('rcell','Cellulare','tel',ce)}</div>${inp('rorari','Orari di apertura','text',or).replace('<input','<input placeholder="Es. 7-13 e 16-21"')}${giorni('rchiu',ch)}`;
 function rcon(){const el=$('#rcon'),n=fr.tipo==='nuovo',c=CON.get(fr.cod);if(!n&&!cli(fr.cod))return el.innerHTML='';
