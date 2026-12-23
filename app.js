@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-23f',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-23g',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -409,7 +409,14 @@ function vUt(){if(!UT){sel(sb.from('profili').select('*').order('nome')).then(x=
   if(fu)return `<button class="btn" data-ufine>Annulla</button><div class="card" style="margin-top:10px"><h3>${fu.id?e(fu.nome):'Nuovo utente'}</h3>${fu.id?`<p class="nota">Nome utente: ${e(fu.username)}</p>`:inp('unome','Nome e cognome')+inp('uuser','Nome utente, senza spazi (es. RossiMario)')}${cam(fu)}<p class="err" id="err" role="alert"></p><button class="btn main full" data-usalva>${fu.id?'Salva':'Crea l\'utente'}</button></div>`;
   return `${pwNuova}<button class="btn main full" style="margin:0 0 10px" data-unuovo>Nuovo utente</button>`+UT.map(u=>`<div class="card"><div class="az" style="margin:0;justify-content:space-between"><h3>${e(u.nome)}</h3>${u.attivo?bdg(RUOLI[u.ruolo]):bdg('Disattivato','r')}</div><p class="nota">Nome utente: ${e(u.username)}${u.ruolo==='agente'?'<br>Vede: '+e(u.agenti_mexal.join(', ')||'nessun agente'):''}</p><div class="az"><button class="btn" data-umod="${u.id}">Modifica</button><button class="btn" data-upw="${u.id}">Nuova password</button>${u.id===ME.id?'':`<button class="btn" data-ust="${u.id}">${u.attivo?'Disattiva':'Riattiva'}</button>`}</div></div>`).join('')}
 async function gestione(b){const {data,error}=await sb.functions.invoke('gestione-utenti',{body:b});if(error){let m=error.message;try{m=(await error.context.json()).errore||m}catch(_){}throw Error(m)}if(data?.errore)throw Error(data.errore);return data}
-const mostraPw=(n,u,p)=>`<div class="avv g"><b>Password provvisoria di ${e(n)}</b><br>Nome utente: <b>${e(u)}</b><br>Password: <b>${e(p)}</b><br>La cambia al primo accesso. Copiala adesso: poi non si vede più.</div>`;
+const mostraPw=(n,u,p)=>`<div class="avv g"><b>Messaggio per ${e(n)}</b><textarea id="msgpw" rows="12" style="margin:8px 0" aria-label="Messaggio da mandare">${e(`Ciao,
+ecco il tuo accesso al *Portale Comodati Magrini*.
+
+Link: https://www.magrinigelati.it/comodati/
+Nome utente: ${u}
+Password provvisoria: ${p}
+
+Al primo accesso ti chiede di sceglierne una tua. Il link puoi tenerlo sul telefono con "Aggiungi a schermata Home".`)}</textarea><button class="btn main" data-copiapw>Copia il messaggio</button><br><small>Copialo adesso: poi la password non si vede più.</small></div>`;
 async function salvaUt(b){const er=m=>$('#err').textContent=m,ruolo=$('#uruolo').value,ag=ruolo==='agente'?$$('[data-uag]:checked').map(x=>x.dataset.uag):[];if(ruolo==='agente'&&!ag.length)return er('Scegli almeno un agente.');b.disabled=true;
   try{if(fu.id)await gestione({azione:'modifica',id:fu.id,ruolo,agenti_mexal:ag});else{const nome=$('#unome').value.trim(),username=$('#uuser').value.trim();if(!nome)throw Error('Scrivi nome e cognome.');const r=await gestione({azione:'crea',nome,username,ruolo,agenti_mexal:ag});pwNuova=mostraPw(nome,username,r.password)}UT=fu=null;vai()}catch(x){b.disabled=false;er(x.message)}}
 
@@ -453,6 +460,7 @@ document.addEventListener('click',async v=>{
   else if(d.tutti){FF[pre.t].tolti[aperto]=+d.tutti?[]:[...new Set(pre.righe.map(r=>r[aperto]).concat(FF[pre.t].tolti[aperto]||[]))];disegna()}
   else if('pulisci'in d){FF[pre.t]=pre.t==='stampa'?{tolti:{},mano:[]}:nuoviF();disegna()}
   else if(b.id==='carica')await conferma();
+  else if('copiapw'in d){const x=$('#msgpw');try{await navigator.clipboard.writeText(x.value)}catch(_){x.select();if(!document.execCommand('copy'))return b.textContent='Tieni premuto sul testo e copia'}b.textContent='Copiato: incollalo su WhatsApp'}
   else if('unuovo'in d){fu={ruolo:'autista',agenti_mexal:[]};pwNuova='';vai()}
   else if('ufine'in d){fu=null;vai()}
   else if(d.umod){fu=UT.find(u=>u.id===d.umod);pwNuova='';vai()}
