@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-23g',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-23h',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -227,7 +227,7 @@ const SK=[['Dati del cliente',[['nome','Ragione sociale','text',1],['ins','Inseg
 ['Il locale',[['eser','Esercizio',['Di proprietà','In gestione']],['gen','Genere del locale'],['rip','Riposo settimanale'],['vis','Visita in data','date'],['stima','Stima fatturato (€)'],['aper','Nuova apertura, data','date'],['prv','Provenienza',['Algida','Motta','Sammontana','Bindi','Altro']],['int','Interessato a','text',1]]]];
 const AT=[['Frigo orizzontale',['Lt. 200','Lt. 300','Lt. 400','Lt. 500','Lt. 680 con scorta']],['Vetrina mantecato',['Mt. 1,35','Mt. 1,70','Carrettino']],['Isola',['Mt. 1,50','Mt. 2,00','Mt. 2,50']],['Forno',['Piccolo','Grande']],['Espositore per croissant',['Riscaldato','Normale']],['Macchinetta orzina',['Ginseng','Orzo','Guaranà']]];
 const scheda=()=>SK.map(([t,c])=>`<div class="sez">${t}</div><div class="g2">${c.map(([i,l,k,w])=>`<div ${w?'style="grid-column:1/-1"':''}>${Array.isArray(k)?`<div class="f"><label for="n_${i}">${l}</label><select id="n_${i}"><option value="">Scegli</option>${k.map(x=>`<option>${x}</option>`).join('')}</select></div>`:inp('n_'+i,l,k||'text')}</div>`).join('')}</div>`).join('')
- +`<div class="sez">Attrezzatura richiesta</div>${AT.map(([t,v])=>`<div class="f"><span class="l">${t}</span><div class="pil">${v.map(x=>`<label><input type="checkbox" data-ratt="${e(t+' '+x)}"><span>${x}</span></label>`).join('')}</div></div>`).join('')}${inp('n_vert','Espositore verticale, tipo')}${inp('raltro','Altra attrezzatura')}${inp('n_ora','Ora consigliata per la consegna')}`;
+ +`<div class="sez">Attrezzatura richiesta</div>${AT.map(([t,v])=>`<div class="f"><span class="l">${t}</span><div class="pil">${v.map(x=>`<label><input type="checkbox" data-ratt="${e(t+' '+x)}"><span>${x}</span></label>`).join('')}</div><input type="text" data-altro="${e(t)}" maxlength="120" placeholder="Altro: scrivi modello o misura" aria-label="${e(t)}, altro" style="margin-top:8px"></div>`).join('')}${inp('n_vert','Espositore verticale, tipo')}${inp('raltro','Altra attrezzatura')}${inp('n_ora','Ora consigliata per la consegna')}`;
 const vRichN=()=>`<button class="btn" data-annulla>Annulla</button><div class="card" style="margin-top:10px"><h3>Nuova richiesta</h3>
   <div class="f"><label for="rt">Cosa serve</label><select id="rt">${opt(RT,fr.tipo)}</select></div><div id="rcli"></div><div id="rdyn"></div>
   ${inp('rper','Per quando (facoltativo)','date')}<div class="f"><label for="note">Nota</label><textarea id="note" rows="3"></textarea></div>
@@ -249,7 +249,7 @@ async function rdyn(){
 async function inviaRich(b){
   const er=m=>{$('#err').textContent=m},v=i=>$('#'+i)?.value.trim()||'',t=fr.tipo,al=v('raltro').toUpperCase(),att=$$('[data-ratt]:checked').map(x=>x.dataset.ratt),id=crypto.randomUUID();
   let p={id,tipo:t,cod:fr.cod};
-  if(t==='nuovo'){if(!v('n_nome')||!v('n_loc')||!(v('n_tel')||v('n_cell')))return er('Servono almeno ragione sociale, località e un telefono.');if(v('n_vert'))att.push('Espositore verticale '+v('n_vert'));
+  if(t==='nuovo'){if(!v('n_nome')||!v('n_loc')||!(v('n_tel')||v('n_cell')))return er('Servono almeno ragione sociale, località e un telefono.');for(const x of $$('[data-altro]'))if(x.value.trim())att.push(x.dataset.altro+': '+x.value.trim());if(v('n_vert'))att.push('Espositore verticale '+v('n_vert'));
     const righe=SK.flatMap(([,c])=>c.map(([i,l,k])=>[l,k==='date'?dt(v('n_'+i)):v('n_'+i)])).concat([['Ora consigliata',v('n_ora')]]).filter(x=>x[1]);
     p={id,tipo:t,ragione:v('n_nome'),localita:v('n_loc'),prov:v('n_prov').slice(0,2),telefono:v('n_tel')||v('n_cell'),scheda:righe}}
   else if(!cli(fr.cod))return er('Scegli il cliente.');
