@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-23b',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-23c',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -113,12 +113,24 @@ document.addEventListener('visibilitychange',async()=>{if(document.hidden||!ME||
 
 /* ---------- clienti ---------- */
 const pezzi=c=>c.a.filter(a=>a.tipo!=='accessorio').reduce((s,a)=>s+Math.max(0,resta(a)),0);
+const FL0={ag:'',loc:'',tipo:'',art:'',seg:''};let FL={...FL0},flAp=null;
+const flA=()=>!!(FL.tipo||FL.art||FL.seg),passaA=a=>{const r=resta(a);return (!FL.tipo||a.tipo===FL.tipo)&&(!FL.art||a.art===FL.art)&&(FL.seg==='neg'?r<0:FL.seg==='pos'?r>0&&(a.tipo!=='accessorio'||FL.tipo||FL.art):r!==0)};
+const pezziF=c=>flA()?c.a.filter(passaA).reduce((s,a)=>s+(FL.seg==='neg'?resta(a):Math.max(0,resta(a))),0):pezzi(c);
+function vFiltri(tutti){
+  const uni=f=>[...new Set(tutti.map(f).filter(Boolean))].sort((x,y)=>x.localeCompare(y)),opz=(l,v)=>l.map(([k,t])=>`<option value="${e(k)}" ${k===v?'selected':''}>${e(t)}</option>`).join('');
+  const una=(id,et,vuota,l,v)=>`<div><label for="${id}">${et}</label><select id="${id}"><option value="">${vuota}</option>${opz(l,v)}</select></div>`;
+  const ag=uni(c=>c.ag),loc=[...new Set(tutti.filter(c=>!pv||c.prov===pv).map(c=>c.loc).filter(Boolean))].sort((x,y)=>x.localeCompare(y));
+  const tp=new Set(),mo=new Map();for(const c of tutti)for(const a of c.a){tp.add(a.tipo);if(!FL.tipo||a.tipo===FL.tipo)mo.set(a.art,a.d)}
+  return `<div class="card filtri">${ag.length>1?una('fl_ag','Agente','Tutti',ag.map(x=>[x,x]),FL.ag):''}${una('fl_loc','Località','Tutte',loc.map(x=>[x,x]),FL.loc)}
+  ${una('fl_tipo','Tipo di attrezzatura','Tutti',Object.entries(D.tipi).filter(([k])=>tp.has(k)),FL.tipo)}${una('fl_art','Modello','Tutti',[...mo].sort((x,y)=>x[1].localeCompare(y[1])).map(([k,d])=>[k,d+' ('+k+')']),FL.art)}
+  ${una('fl_seg','Quantità','Tutte',[['pos','Solo chi ha attrezzatura'],...(adm()?[['neg','Solo negative (errori)']]:[])],FL.seg)}</div>`}
 function vCerca(){
-  const k=norm(q).trim().split(/\s+/).filter(Boolean),tutti=[...D.cli.values()],l=tutti.filter(c=>(!pv||c.prov===pv)&&k.every(x=>c.k.includes(x)));
-  const pr=[...new Set(tutti.map(c=>c.prov).filter(Boolean))].sort();
+  const k=norm(q).trim().split(/\s+/).filter(Boolean),tutti=[...D.cli.values()],l=tutti.filter(c=>(!pv||c.prov===pv)&&(!FL.ag||c.ag===FL.ag)&&(!FL.loc||c.loc===FL.loc)&&(!flA()||c.a.some(passaA))&&k.every(x=>c.k.includes(x)));
+  const pr=[...new Set(tutti.map(c=>c.prov).filter(Boolean))].sort(),nf=Object.values(FL).filter(Boolean).length;if(flAp===null)flAp=adm()&&innerWidth>700;
   return `<div class="due"><input type="search" id="q" value="${e(q)}" placeholder="Cliente, codice, paese o modello" aria-label="Cerca"><select id="pv" aria-label="Provincia"><option value="">Tutte</option>${pr.map(p=>`<option ${p===pv?'selected':''}>${e(p)}</option>`).join('')}</select></div>
-  <p class="nota">${nr(l.length)} clienti${D.agg.generale?', dati Mexal del '+dt(D.agg.generale):''}${D.agg.ferrero?', Ferrero del '+dt(D.agg.ferrero):''}</p>
-  ${l.length?`<div class="list">${l.slice(0,mostra).map(c=>`<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${e(c.loc)}${c.prov?' ('+e(c.prov)+')':''}, cod. ${e(c.cod)}</small></span>${bdg(pezzi(c)+' pz')}</button>`).join('')}</div>`:vuoto(D.cli.size?'Nessun cliente trovato':'Non ci sono ancora dati')}
+  <div class="az"><button class="btn" data-fl="apri" aria-expanded="${flAp}">${flAp?'Chiudi i filtri':'Filtri'}${nf?` <span class="n">${nf}</span>`:''}</button>${nf||pv||q?'<button class="btn" data-fl="via">Togli i filtri</button>':''}</div>${flAp?vFiltri(tutti):''}
+  <p class="nota"><b>${nr(l.length)} client${l.length===1?'e':'i'}, ${nr(l.reduce((s,c)=>s+pezziF(c),0))} pezzi</b>${flA()?'':' (accessori esclusi)'}${D.agg.generale?', dati Mexal del '+dt(D.agg.generale):''}${D.agg.ferrero?', Ferrero del '+dt(D.agg.ferrero):''}</p>
+  ${l.length?`<div class="list">${l.slice(0,mostra).map(c=>`<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${e(c.loc)}${c.prov?' ('+e(c.prov)+')':''}, cod. ${e(c.cod)}</small></span>${bdg(pezziF(c)+' pz')}</button>`).join('')}</div>`:vuoto(D.cli.size?'Nessun cliente trovato':'Non ci sono ancora dati')}
   ${l.length>mostra?'<button class="btn full" data-altri>Mostra altri</button>':''}
   ${ME.ruolo==='autista'?'<button class="btn full" data-form="fuori">Ritiro presso un cliente non in elenco</button>':''}`}
 function rigaAtt(a){const w=a.rit+inCoda(a),re=resta(a);
@@ -418,6 +430,7 @@ document.addEventListener('click',async v=>{
   else if(d.chiudi){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.chiudi,p_risposta:$('#ri'+d.chiudi).value});await carica();ok='Richiesta segnata come evasa.';disegna()}
   else if(d.riapri){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.riapri,p_riapri:true});await carica();ok='Richiesta riaperta.';fs='aperta';disegna()}
   else if(d.riv)await rivedi(d.riv);
+  else if(d.fl){if(d.fl==='apri')flAp=!flAp;else{FL={...FL0};pv=q=''}mostra=60;disegna()}
   else if('lascia'in d){pre=null;vai()}
   else if(d.col){aperto=aperto===d.col?'':d.col;disegna()}
   else if(d.tutti){FF[pre.t].tolti[aperto]=+d.tutti?[]:[...new Set(pre.righe.map(r=>r[aperto]).concat(FF[pre.t].tolti[aperto]||[]))];disegna()}
@@ -439,7 +452,8 @@ document.addEventListener('input',v=>{const t=v.target;
   if(['q','cercap','qa'].includes(t.id)){if(t.id==='q')q=t.value;else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(()=>{const p=$('#'+t.id)?.selectionStart;disegna();const n=$('#'+t.id);if(n){n.focus();n.setSelectionRange(p,p)}},180)}});
 document.addEventListener('change',async v=>{const t=v.target;try{
   if(t.dataset.file){const f=t.files[0];if(f)await apriFile(t.dataset.file,f)}
-  else if(t.id==='pv'){pv=t.value;mostra=60;disegna()}
+  else if(t.id==='pv'){pv=t.value;FL.loc='';mostra=60;disegna()}
+  else if(t.id.startsWith('fl_')){const k=t.id.slice(3);FL[k]=t.value;if(k==='tipo')FL.art='';mostra=60;disegna();$('#'+t.id)?.focus()}
   else if(t.id==='cq')mats();
   else if(t.id==='rt'){fr.tipo=t.value;rcli();rdyn()}
   else if(t.id==='rc'){fr.cod=t.value;rcli();rdyn()}
