@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-24c',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-24d',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -20,7 +20,7 @@ const tieni=(k,v)=>idb('kv','put',v,k).catch(()=>{}),prendi=k=>idb('kv','get',k)
 
 /* ---------- stato ---------- */
 let ME=null,D=null,CODA=[],RIC=[],EVASE=null,MIEI=[],RIT=null,ARC=null,UT=null,ANOM=null,IMP=null,OFF=false,letto=0;
-let tab='',cl=null,form=null,q='',pv='',mostra=60,ok='',okT='g',sub='da',qa='',fs='aperta',ft='',fo='data',fr={},sto={},storichi={},CON=new Map(),conAp=false,VEC=new Map(),vecOk=false,ri=0;
+let tab='',cl=null,form=null,q='',pv='',mostra=60,ok='',okT='g',sub='da',qa='',fs='aperta',ft='',fo='data',fr={},sto={},storichi={},CON=new Map(),conAp=false,VEC=new Map(),vecOk=false,VTUT=new Set(),ri=0;
 const RT={ritiro:'Ritiro da fare',riparazione:'Riparazione',sostituzione:'Sostituzione',consegna:'Consegna attrezzatura',nuovo:'Consegna a cliente nuovo',anomalia:'Anomalia da controllare'};
 const TAB={autista:[['cerca','Clienti'],['usc','Movimenti'],['rich','Richieste'],['miei','I miei ritiri']],agente:[['cerca','I miei clienti'],['usc','Movimenti'],['rich','Richieste']],
  admin:[['rit','Ritiri'],['rich','Richieste'],['cerca','Clienti'],['usc','Movimenti'],['file','File'],['anom','Anomalie'],['vis','Visibilità'],['ut','Utenti']]};
@@ -81,7 +81,7 @@ async function carica(){
 async function caricaVec(){
   if(vecOk)return;let l;
   try{l=await rpc('clienti_tutti');vecOk=true;tieni('vec',{uid:ME.id,l})}catch(_){const c=await prendi('vec');l=c?.uid===ME.id?c.l:[]}
-  VEC=new Map();for(const [cod,nome,ind,loc,prov,tel,ag] of l)if(!cli(cod))VEC.set(cod,{cod,nome,ind,loc,prov,tel,ag,a:[],nas:[]});
+  VTUT=new Set(l.map(x=>x[0]));VEC=new Map();for(const [cod,nome,ind,loc,prov,tel,ag] of l)if(!cli(cod))VEC.set(cod,{cod,nome,ind,loc,prov,tel,ag,a:[],nas:[]});
   if($('#rq'))rsel()}
 const CAMPI='id,autista,autista_nome,fonte,cod,ragione,localita,indirizzo,articolo,descrizione,quantita,matricole,accessori,note,foto,firma_nome,mail_cliente,mail_il,fuori_elenco,ritirato_il,ricevuta_num,ricevuta_anno,stato,avviso,bolla,inserito_il,contabilizzato_il';
 const contatti=l=>{CON=new Map(l.map(([cod,...x])=>[cod,x.map(y=>y||'')]))};
@@ -394,7 +394,23 @@ async function leggiStampa(f){
 const errMag=r=>{const m=r[7]+'-'+r[8];return !(r[0]==='2'?['3-1','25-24']:['1-3','24-25','3-1','25-24']).includes(m)};
 // della stampa entrano solo le bolle dalla data scelta in poi
 function taglia(da){pre.da=da;pre.st=pre.tutte.filter(r=>r[2]>=da);pre.err=pre.st.filter(errMag);pre.righe=pre.righeT.filter(r=>r.r[2]>=da);const c=new Set(pre.righe.map(r=>r.cod));pre.nuovi=pre.nuoviT.filter(x=>c.has(x))}
+// anagrafica di Mexal: solo i clienti e solo i dati che servono, i fornitori restano fuori
+async function apriAna(f){
+  esito='';lavoro('Leggo il file…');disegna();
+  try{
+    await script(XLS);await respira();const w=XLSX.read(await f.arrayBuffer(),{cellFormula:false,cellHTML:false,cellText:false,cellStyles:false}),t=XLSX.utils.sheet_to_json(w.Sheets[w.SheetNames[0]],{header:1,raw:true,defval:null});
+    const x=v=>String(v??'').trim(),h0=t.slice(0,6).findIndex(r=>{const l=r.map(y=>norm(y).trim());return l.includes('codice')&&l.includes('tipo')}),h=(t[h0]||[]).map(y=>norm(y).trim().replace(/['’`.]/g,'')),c=k=>h.findIndex(y=>k.test(y));
+    const k=[c(/^codice$/),c(/^(descrizione|ragione sociale)/),c(/^indirizzo/),c(/^localita/),c(/^prov/),c(/^tel/),c(/agente/)],ti=c(/^tipo$/),ce=c(/^cell/);
+    if(h0<0||k.slice(0,5).some(y=>y<0))throw Error('Non è l\'anagrafica di Mexal: servono le colonne Codice, Descrizione, Tipo, Indirizzo, Località e Prov.');
+    const D1=t.slice(h0+1).filter(r=>x(r[k[0]])),cl=D1.filter(r=>/^clienti?$/.test(norm(r[ti]).trim())).map(r=>k.map((y,i)=>y<0?'':i===0&&typeof r[y]==='number'?r[y].toFixed(5):x(r[y])||(i===5&&ce>=0?x(r[ce]):'')));
+    if(!cl.length)throw Error('Nel file non ci sono clienti.');
+    if(!await chiedi(`${nr(cl.length)} clienti da caricare. ${nr(D1.length-cl.length)} fornitori restano fuori. Vado avanti?`)){occupato='';return disegna()}
+    const lotto=await mandaLotto(cl);lavoro('Aggiorno il portale…');const y=await rpc('applica_anagrafica',{p_lotto:lotto,p_nome:f.name});
+    vecOk=false;await caricaVec();esito=`<div class="avv g"><b>Anagrafica caricata: ${nr(y.clienti)} clienti</b>, ${nr(y.nuovi)} nuovi. Li trovi in Nuova richiesta.</div>${y.con_attrezzatura_fuori?`<div class="avv"><b>${nr(y.con_attrezzatura_fuori)} clienti hanno attrezzatura ma non sono più nell'anagrafica.</b> Li trovi in Anomalie.</div>`:''}`;ANA=null
+  }catch(x){esito=`<div class="avv r"><b>File non caricato.</b> ${e(x.message||x)}</div>`}
+  occupato='';if(tab==='file')disegna()}
 async function apriFile(t,f){
+  if(t==='anagrafica')return apriAna(f);
   esito='';lavoro('Leggo il file…');disegna();
   try{
     await preparaTipi();
@@ -403,9 +419,11 @@ async function apriFile(t,f){
       const st=await leggiStampa(f),imp=D.agg,date=st.map(r=>r[2]).sort(),rec=st.filter(r=>{const l=imp[r[7]==='24'||r[7]==='25'?'ferrero':'generale'];return l&&r[2]>l&&!errMag(r)});
       const info=new Map();for(const c of D.cli.values())info.set(c.cod,c);const manca=[...new Set(rec.map(r=>r[3]).filter(c=>!info.has(c)))];
       for(let i=0;i<manca.length;i+=100)for(const c of await sel(sb.from('comodati').select('cod,ragione,localita,prov,agente').in('cod',manca.slice(i,i+100)).limit(1000)))info.set(c.cod,{nome:c.ragione,loc:c.localita,prov:c.prov,ag:c.agente});
+      const nomi={},senza=manca.filter(c=>!info.has(c));
+      for(let i=0;i<senza.length;i+=100)for(const c of await sel(sb.from('anagrafica').select('cod,ragione,localita,prov,agente').in('cod',senza.slice(i,i+100)).limit(1000))){info.set(c.cod,{nome:c.ragione,loc:c.localita,prov:c.prov,ag:c.agente});nomi[c.cod]=c.ragione}
       const ag=Object.fromEntries((await sel(sb.from('agenti').select('codice,nome'))).map(a=>[a.codice,a.nome]));
       FF.stampa={tolti:{},mano:[]};
-      pre={t,tutte:st,nome:f.name,dal:date[0],al:date[date.length-1],nuoviT:manca.filter(c=>!info.has(c)),nomi:{},righeT:rec.map((r,i)=>{const c=info.get(r[3])||{nome:'Cliente nuovo '+r[3],loc:'',prov:'',ag:ag[r[9]]||''},rit=r[0]==='2'||r[7]==='3'||r[7]==='25';
+      pre={t,tutte:st,nome:f.name,dal:date[0],al:date[date.length-1],nuoviT:manca.filter(c=>!info.has(c)),nomi,righeT:rec.map((r,i)=>{const c=info.get(r[3])||{nome:'Cliente nuovo '+r[3],loc:'',prov:'',ag:ag[r[9]]||''},rit=r[0]==='2'||r[7]==='3'||r[7]==='25';
         return Object.assign(rigaF({cod:r[3],nome:c.nome,ind:'',loc:c.loc,prov:c.prov,ag:c.ag,art:r[4],d:r[5],residuo:rit?-r[6]:r[6]}),{k:'r'+i,r,b:r[0]+'/'+r[1]+' del '+dt(r[2])})})};taglia(localStorage.getItem('stampa_da')||'2025-05-01')}
     aperto=cercaP='';mostra=60;
   }catch(x){esito=`<div class="avv r"><b>File non caricato.</b> ${e(x.message||x)}</div>`}
@@ -450,21 +468,23 @@ async function rivedi(t){lavoro('Leggo le righe…');try{const x=await rpc('righ
   FF[t]={tolti:{...v.tolti},mano:[...v.mano]};pre={t,riv:1,righe:x.righe.map(([cod,nome,ind,loc,prov,tel,ag,art,d,mov,resa,residuo,tipo])=>rigaF({cod,nome,ind,loc,prov,tel,ag,art,d,mov,resa,residuo,tipo}))};aperto=cercaP='';mostra=60;occupato='';vai()}catch(x){occupato='';avviso(x)}}
 function vFile(){
   if(pre)return vPre();if(!IMP){IMP=[];sel(sb.from('importazioni').select('fonte,estratto_il,nome_file,righe,caricato_il').order('id',{ascending:false}).limit(8)).then(x=>{IMP=x;if(tab==='file'&&!pre)disegna()}).catch(()=>{})}
+  if(!ANA){ANA={};sel(sb.from('impostazioni').select('valore').eq('chiave','anagrafica').maybeSingle()).then(x=>{ANA=x?.valore||{};if(tab==='file'&&!pre)disegna()}).catch(()=>{})}
   const sc=(t,l,m,ac)=>`<label class="btn ${m} full">${l}<input type="file" data-file="${t}" accept="${ac}" hidden></label>`;
   return `${occupato?`<div class="avv" id="lav" role="status">${e(occupato)}</div>`:''}${esito}<div class="card"><h3>File comodati di Mexal</h3><dl class="kv"><dt>Generale</dt><dd>${D.agg.generale?'dati del '+dt(D.agg.generale):'mai caricato'}</dd><dt>Ferrero</dt><dd>${D.agg.ferrero?'dati del '+dt(D.agg.ferrero):'mai caricato'}</dd></dl>
   <p class="nota">Prima di caricarlo lo filtri come in Excel e decidi cosa entra.</p>${sc('generale','Scegli il file generale','main','.xlsm,.xlsx')}${sc('ferrero','Scegli il file Ferrero','','.xlsm,.xlsx')}
   ${D.agg.generale||D.agg.ferrero?`<div class="az">${D.agg.generale?'<button class="btn" data-riv="generale">Rivedi i filtri del generale</button>':''}${D.agg.ferrero?'<button class="btn" data-riv="ferrero">Rivedi i filtri Ferrero</button>':''}</div>`:''}</div>
   <div class="card"><h3>Stampa dei movimenti</h3><p class="nota">La stampa PDF "Scheda movimenti di magazzino", consegne o ritiri, di un giorno o di più anni. Le bolle più recenti del file aggiornano le quantità, quelle vecchie vanno solo nello storico. ${D.agg.generale?'':'<b>Carica prima il file generale.</b>'}</p>${sc('stampa','Scegli la stampa PDF','main','.pdf')}</div>
+  <div class="card"><h3>Anagrafica clienti</h3><dl class="kv"><dt>Clienti</dt><dd>${ANA.clienti?nr(ANA.clienti)+', caricati il '+dto(ANA.il):'mai caricata'}</dd></dl><p class="nota">L'Excel dell'anagrafica di Mexal. Serve a trovare in Nuova richiesta anche chi non ha mai avuto attrezzatura. I fornitori restano fuori.</p>${sc('anagrafica','Scegli l\'anagrafica','','.xlsx,.xlsm,.xls')}</div>
   ${IMP.length?`<div class="sez">Ultimi file caricati</div><div class="list">${IMP.map(i=>`<div class="row"><span class="t"><b>${i.fonte==='ferrero'?'Ferrero':'Generale'}, dati del ${dt(i.estratto_il)}</b><small>${e(i.nome_file)}, ${nr(i.righe)} righe, caricato il ${dto(i.caricato_il)}</small></span></div>`).join('')}</div>`:''}`}
 
 /* ---------- anomalie, visibilita', utenti ---------- */
-let aq='',aco='',aag='',apr='';
-const ACO={'':'Tutte',neg:'Quantità negative',acc:'Accessori negativi',bol:'Bolle con magazzino sbagliato',tel:'Senza telefono'};
+let aq='',aco='',aag='',apr='',ANA=null;
+const ACO={'':'Tutte',neg:'Quantità negative',acc:'Accessori negativi',bol:'Bolle con magazzino sbagliato',ana:'Non più in anagrafica',tel:'Senza telefono'};
 function vAnom(){
   if(!ANOM){ANOM=[];sel(sb.from('movimenti').select('bolla,data,cod,descrizione,quantita,da,al').eq('errore',true).order('data',{ascending:false}).limit(200)).then(x=>{ANOM=x;if(tab==='anom'&&!cl)disegna()}).catch(()=>{})}
   const tutti=[...D.cli.values()],k=norm(aq).trim().split(/\s+/).filter(Boolean),attivi=!!(k.length||aco||aag||apr);
   const dentro=(c,...x)=>(!aag||c?.ag===aag)&&(!apr||c?.prov===apr)&&k.every(y=>norm([c?.cod,c?.nome,c?.ind,c?.loc,c?.ag,c?.tel,...x].join(' ')).includes(y));
-  const neg=acc=>tutti.flatMap(c=>c.a.filter(a=>a.q<0&&(a.tipo==='accessorio')===acc&&dentro(c,a.d,a.art)).map(a=>[c,a])),nt=tutti.filter(c=>!c.tel&&pezzi(c)&&dentro(c)),bo=ANOM.filter(m=>dentro(cli(m.cod)||{cod:m.cod},m.bolla,dt(m.data),m.descrizione));
+  const neg=acc=>tutti.flatMap(c=>c.a.filter(a=>a.q<0&&(a.tipo==='accessorio')===acc&&dentro(c,a.d,a.art)).map(a=>[c,a])),nt=tutti.filter(c=>!c.tel&&pezzi(c)&&dentro(c)),fu=VTUT.size?tutti.filter(c=>!VTUT.has(c.cod)&&pezzi(c)&&dentro(c)):[],bo=ANOM.filter(m=>dentro(cli(m.cod)||{cod:m.cod},m.bolla,dt(m.data),m.descrizione));
   const uni=f=>[...new Set(tutti.map(f).filter(Boolean))].sort((x,y)=>x.localeCompare(y)),scelta=(id,t,l,v)=>`<div><label for="${id}">${t}</label><select id="${id}">${opt(l,v)}</select></div>`,lista=(v,l)=>({'':v,...Object.fromEntries(l.map(x=>[x,x]))});
   const blocco=(c,t,l,ap)=>aco&&aco!==c?'':`<details ${ap||attivi&&l.length?'open':''} class="card"><summary>${t} (${nr(l.length)})</summary>${l.length?`<div class="list">${l.slice(0,300).join('')}</div>${l.length>300?`<p class="nota">Vedi le prime 300: usa la ricerca per trovare le altre.</p>`:''}`:`<p class="nota">${attivi?'Niente con questi filtri':'Tutto a posto'}</p>`}</details>`;
   const riga=([c,a])=>{const s=c.a.filter(b=>b!==a&&b.tipo===a.tipo&&b.q>0);return `<button class="row" data-cl="${e(c.cod)}"><span class="q" style="color:var(--red)">${a.q}</span><span class="t"><b>${e(a.d)} (${e(a.art)})</b><small>${e(c.nome)}, ${e(c.loc)}, cod. ${e(c.cod)}</small>${s.length&&a.tipo!=='accessorio'?`<small>forse reso col codice sbagliato: ha anche ${e(s.map(b=>b.q+' '+b.art).join(', '))}</small>`:''}</span></button>`};
@@ -473,6 +493,7 @@ function vAnom(){
   +blocco('neg','Quantità negative',neg(false).map(riga),1)
   +blocco('bol','Bolle con magazzino sbagliato',bo.map(m=>`<div class="row"><span class="t"><b>Bolla ${e(m.bolla.split('/').slice(1).join('/'))} del ${dt(m.data)}: ${m.da?'da '+e(m.da)+' a '+e(m.al):'magazzino incompleto'}</b><small>${m.quantita} ${e(m.descrizione)}</small><small>${e(cli(m.cod)?.nome||'Cliente')} ${e(m.cod)}</small></span></div>`),1)
   +blocco('acc','Accessori con quantità negativa',neg(true).map(riga))
+  +blocco('ana','Hanno attrezzatura ma non sono più nell\'anagrafica Mexal',fu.map(c=>`<button class="row" data-cl="${e(c.cod)}"><span class="q">${pezzi(c)}</span><span class="t"><b>${e(c.nome)}</b><small>${e(c.loc)}, cod. ${e(c.cod)}${c.ag?', '+e(c.ag):''}</small></span></button>`))
   +blocco('tel','Clienti con attrezzatura ma senza telefono',nt.map(c=>`<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${e(c.loc)}, ${e(c.ag)}</small></span></button>`))}
 let VIS=null;
 let VART=null,visAp='',visQ='';
@@ -498,7 +519,7 @@ function vUt(){if(!UT){sel(sb.from('profili').select('*').order('nome')).then(x=
   if(fu)return `<button class="btn" data-ufine>Annulla</button><div class="card" style="margin-top:10px"><h3>${fu.id?e(fu.nome):'Nuovo utente'}</h3>${fu.id?`<p class="nota">Nome utente: ${e(fu.username)}</p>`:inp('unome','Nome e cognome')+inp('uuser','Nome utente, senza spazi (es. RossiMario)')}${cam(fu)}<p class="err" id="err" role="alert"></p><button class="btn main full" data-usalva>${fu.id?'Salva':'Crea l\'utente'}</button></div>`;
   return `${pwNuova}<button class="btn main full" style="margin:0 0 10px" data-unuovo>Nuovo utente</button>`+UT.map(u=>`<div class="card"><div class="az" style="margin:0;justify-content:space-between"><h3>${e(u.nome)}</h3>${u.attivo?bdg(RUOLI[u.ruolo]):bdg('Disattivato','r')}</div><p class="nota">Nome utente: ${e(u.username)}${u.ruolo==='agente'?'<br>Vede: '+e(u.agenti_mexal.join(', ')||'nessun agente'):''}</p><div class="az"><button class="btn" data-umod="${u.id}">Modifica</button><button class="btn" data-upw="${u.id}">Nuova password</button>${u.id===ME.id?'':`<button class="btn" data-ust="${u.id}">${u.attivo?'Disattiva':'Riattiva'}</button>`}</div></div>`).join('')+`<div class="card"><h3>Backup dei dati</h3><p class="nota">Scarica uno zip con tutte le tabelle del portale e le foto dei ritiri. Non contiene password.</p><button class="btn" data-backup>Scarica backup dati</button><p class="nota" id="bk" role="status"></p></div>`}
 /* backup dei dati (solo admin): tabelle in CSV e JSON, foto e firme dei ritiri */
-const BK={profili:'id',clienti_nuovi:'cod',contatti:'cod',tipi:'tipo',impostazioni:'chiave',articoli:'codice',agenti:'codice',importazioni:'id',comodati:'id',movimenti:'id',ritiri:'id',richieste:'id'};
+const BK={profili:'id',clienti_nuovi:'cod',anagrafica:'cod',contatti:'cod',tipi:'tipo',impostazioni:'chiave',articoli:'codice',agenti:'codice',importazioni:'id',comodati:'id',movimenti:'id',ritiri:'id',richieste:'id'};
 function csv(rr){if(!rr.length)return '';const k=Object.keys(rr[0]),c=v=>{const t=v==null?'':typeof v==='object'?JSON.stringify(v):String(v);return /[";\n\r]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t};return '\ufeff'+[k.join(';'),...rr.map(r=>k.map(x=>c(r[x])).join(';'))].join('\r\n')}
 async function fileRitiri(c=''){let out=[];for(let da=0;;da+=1000){const l=await sel(sb.storage.from('ritiri').list(c,{limit:1000,offset:da}));for(const f of l){const p=c?c+'/'+f.name:f.name;if(f.id==null)out=out.concat(await fileRitiri(p));else if(!f.name.startsWith('.'))out.push(p)}if(l.length<1000)return out}}
 async function backup(dì){
