@@ -22,8 +22,8 @@ const tieni=(k,v)=>idb('kv','put',v,k).catch(()=>{}),prendi=k=>idb('kv','get',k)
 let ME=null,D=null,CODA=[],RIC=[],EVASE=null,MIEI=[],RIT=null,ARC=null,UT=null,ANOM=null,IMP=null,OFF=false,letto=0;
 let tab='',cl=null,form=null,q='',pv='',mostra=60,ok='',okT='g',sub='da',qa='',fs='aperta',ft='',fo='data',fr={},sto={},storichi={},vecchi={},CON=new Map(),conAp=false,VEC=new Map(),vecOk=false,VTUT=new Set(),ri=0;
 const RT={ritiro:'Ritiro da fare',riparazione:'Riparazione',sostituzione:'Sostituzione',consegna:'Consegna attrezzatura',nuovo:'Consegna a cliente nuovo',anomalia:'Anomalia da controllare'};
-const TAB={autista:[['cerca','Clienti'],['usc','Movimenti'],['rich','Richieste'],['miei','I miei ritiri']],agente:[['cerca','I miei clienti'],['ver','Da verificare'],['usc','Movimenti'],['rich','Richieste']],
- admin:[['rit','Ritiri'],['rich','Richieste'],['cerca','Clienti'],['ver','Da verificare'],['usc','Movimenti'],['file','File'],['anom','Anomalie'],['vis','Visibilità'],['ut','Utenti']]};
+const TAB={autista:[['cerca','Clienti'],['usc','Movimenti'],['rich','Richieste'],['miei','I miei ritiri']],agente:[['cerca','I miei clienti'],['usc','Movimenti'],['rich','Richieste'],['ver','Da verificare']],
+ admin:[['rit','Ritiri'],['rich','Richieste'],['cerca','Clienti'],['usc','Movimenti'],['file','File'],['ver','Da verificare'],['anom','Anomalie'],['vis','Visibilità'],['ut','Utenti']]};
 const RUOLI={admin:'Ufficio (amministratore)',autista:'Autista',agente:'Agente o padroncino'};
 const ST={da_inserire:['Da inserire','o'],inserito:['Inserito in Mexal','g'],contabilizzato:['Inserito e verificato','g'],annullato:['Annullato','']};
 const adm=()=>ME.ruolo==='admin',cli=c=>D.cli.get(c),cliR=c=>cli(c)||VEC.get(c);   // cliR: anche chi oggi non ha attrezzatura
