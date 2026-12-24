@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-24z',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-25a',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -20,7 +20,7 @@ const tieni=(k,v)=>idb('kv','put',v,k).catch(()=>{}),prendi=k=>idb('kv','get',k)
 
 /* ---------- stato ---------- */
 let ME=null,D=null,CODA=[],RIC=[],EVASE=null,MIEI=[],RIT=null,ARC=null,UT=null,ANOM=null,IMP=null,OFF=false,letto=0;
-let tab='',cl=null,form=null,q='',pv='',mostra=60,ok='',okT='g',sub='da',qa='',fs='aperta',ft='',fo='data',fr={},sto={},storichi={},vecchi={},CON=new Map(),conAp=false,VEC=new Map(),vecOk=false,VTUT=new Set(),ri=0;
+let tab='',cl=null,form=null,q='',pv='',mostra=60,ok='',okT='g',sub='da',qa='',fs='aperta',ft='',fo='data',fr={},sto={},storichi={},vecchi={},vecC={},attAp=null,CON=new Map(),conAp=false,VEC=new Map(),vecOk=false,VTUT=new Set(),ri=0;
 const RT={ritiro:'Ritiro da fare',riparazione:'Riparazione',sostituzione:'Sostituzione',consegna:'Consegna attrezzatura',nuovo:'Consegna a cliente nuovo',anomalia:'Anomalia da controllare'};
 const TAB={autista:[['cerca','Clienti'],['rich','Richieste'],['usc','Movimenti'],['miei','I miei ritiri']],agente:[['cerca','I miei clienti'],['rich','Richieste'],['usc','Movimenti'],['ver','Da verificare']],
  admin:[['cerca','Clienti'],['rich','Richieste'],['usc','Movimenti'],['rit','Ritiri'],['ver','Da verificare'],['vis','Visibilità'],['anom','Anomalie'],['ut','Utenti'],['file','File']]};
@@ -69,7 +69,7 @@ async function carica(){
     const [ve,el,ri,co,mi,rt]=await Promise.all([rpc('elenco_verifiche').catch(x=>{if(senzaRete(x))throw x;return{}}),rpc('elenco_comodati'),rpc('elenco_richieste'),rpc('elenco_contatti'),
       ME.ruolo==='autista'?sel(sb.from('ritiri').select(CAMPI).eq('autista',ME.id).order('ritirato_il',{ascending:false}).limit(100)):[],
       adm()?sel(sb.from('ritiri').select(CAMPI).eq('stato','da_inserire').order('ritirato_il',{ascending:false}).limit(1000)):null]);
-    contatti(co);verifiche(ve);tieni('ver',ve);RIC=ri;MIEI=mi;RIT=rt;ARC=EVASE=ANOM=IMP=US=UFF=null;storichi={};vecchi={};OFF=false;letto=Date.now();monta(el);
+    contatti(co);verifiche(ve);tieni('ver',ve);RIC=ri;MIEI=mi;RIT=rt;ARC=EVASE=ANOM=IMP=US=UFF=null;storichi={};vecchi={};vecC={};OFF=false;letto=Date.now();monta(el);
     tieni('elenco',{uid:ME.id,el,il:letto});tieni('rich',ri);tieni('con',co);tieni('miei',mi);
   }catch(x){
     const c=await prendi('elenco');OFF=true;
@@ -184,9 +184,20 @@ function vVer(){
   <p class="nota"><b>${nr(l.length)} client${l.length===1?'e':'i'}, ${nr(l.reduce((t,c)=>t+pezzi(c),0))} pezzi</b> (accessori esclusi)</p>
   ${l.length?`<div class="list">${l.slice(0,mostra).map(c=>{const x=esitoV(c);return `<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${sotto(c)}</small>${x?`<small>${EV[x[0]]}, ${e(x[2])} ${dto(x[3])}${x[1]?': '+e(x[1]):''}</small>`:''}</span>${bdg(pezzi(c)+' pz')}</button>`}).join('')}</div>`:vuoto(vs==='da'&&!di.length?'Nessun banco da verificare':'Nessun cliente trovato')}
   ${l.length>mostra?'<button class="btn full" data-altri>Mostra altri</button>':''}`}
-function rigaAtt(a){const w=a.rit+inCoda(a),re=resta(a);
-  return `<div class="row"><span class="q" ${re<0?'style="color:var(--red)"':''}>${re}</span><span class="t"><b>${e(a.d)}</b><small>${e(D.tipi[a.tipo]||a.tipo)}, ${e(a.art)}${a.fonte==='ferrero'?', proprietà Ferrero':''}</small>${a.alt?`<small>presso ${e(a.ind)}</small>`:''}
-  ${w?`<small>${w} già ritirat${w>1?'i':'o'}, ancora da scaricare in Mexal</small>`:''}${a.cons>0?`<small>${a.cons} consegnat${a.cons>1?'i':'o'} da poco, non ancora nel file Mexal</small>`:a.cons<0?`<small>${-a.cons} res${a.cons<-1?'i':'o'} con bolla, non ancora nel file Mexal</small>`:''}${a.q<0?'<small>quantità negativa: errore in Mexal</small>':''}</span>
+// quando e' stata consegnata un'attrezzatura: si legge dalle bolle toccando la riga (non per i gruppi, le bolle non dicono il punto vendita)
+async function vecchio(cod){cod=vero(cod);return vecC[cod]??=await rpc('storico_vecchio',{p_cod:cod})}
+async function quando(i){
+  const c=cli(cl),a=c?.a.find(x=>x.i===i),el=$(`[data-quando="${i}"]`);if(!a||!el)return;el.hidden=false;el.innerHTML='<small>Cerco le bolle…</small>';
+  let l,v;try{[l,v]=await Promise.all([storico(c.cod),vecchio(c.cod)])}catch(_){if(attAp===i&&el.isConnected)el.innerHTML='<small>Le date si vedono solo con la linea.</small>';return}
+  if(attAp!==i||!el.isConnected)return;
+  const m=[...l,...v.righe.filter(y=>!l.some(z=>z[2]===y[2]))].filter(x=>x[3]===a.art),da=v.pronto?'2017':'maggio 2025';
+  const qui=c.a.filter(x=>x.art===a.art).reduce((t,x)=>t+resta(x)+x.rit+inCoda(x),0),pr=Math.min(qui,qui-m.reduce((t,x)=>t+(x[1]==='R'?-x[5]:+x[5]),0));
+  el.innerHTML=m.map(x=>`<small>${bdg(x[1]==='R'?'Ritirato':'Consegnato',x[1]==='R'?'':'g')} il ${dt(x[0])}${x[5]>1?', '+x[5]+' pezzi':''}, bolla ${e(x[2].split('/').slice(1).join('/'))}</small>`).join('')
+   +(!m.length?`<small>Nessuna consegna ${da==='2017'?'dal 2017':'da '+da} a oggi: è qui da prima.</small>`:pr>0?`<small>${pr===1?'1 pezzo risulta arrivato':pr+' pezzi risultano arrivati'} prima ${da==='2017'?'del 2017':'di '+da}.</small>`:'')}
+function apriAtt(t){const i=+t.dataset.att,ap=attAp===i;for(const x of $$('[data-att]')){x.setAttribute('aria-expanded','false');x.querySelector('.qd').hidden=true}attAp=ap?null:i;if(!ap){t.setAttribute('aria-expanded','true');quando(i)}}
+function rigaAtt(a){const w=a.rit+inCoda(a),re=resta(a),k=!cli(cl)?.div,ap=k&&attAp===a.i;
+  return `<div class="row"><span class="q" ${re<0?'style="color:var(--red)"':''}>${re}</span><span class="t"${k?` role="button" tabindex="0" data-att="${a.i}" aria-expanded="${ap}"`:''}><b>${e(a.d)}</b><small>${e(D.tipi[a.tipo]||a.tipo)}, ${e(a.art)}${a.fonte==='ferrero'?', proprietà Ferrero':''}</small>${a.alt?`<small>presso ${e(a.ind)}</small>`:''}
+  ${w?`<small>${w} già ritirat${w>1?'i':'o'}, ancora da scaricare in Mexal</small>`:''}${a.cons>0?`<small>${a.cons} consegnat${a.cons>1?'i':'o'} da poco, non ancora nel file Mexal</small>`:a.cons<0?`<small>${-a.cons} res${a.cons<-1?'i':'o'} con bolla, non ancora nel file Mexal</small>`:''}${a.q<0?'<small>quantità negativa: errore in Mexal</small>':''}${k?`<span class="qd" data-quando="${a.i}"${ap?'':' hidden'}></span>`:''}</span>
   ${ME.ruolo==='autista'&&a.tipo!=='accessorio'?(re>0?`<button class="btn main" data-form="${a.i}">Ritira</button>`:bdg('Già ritirato','o')):a.fonte==='ferrero'?bdg('Ferrero'):''}</div>`}
 function vCliente(){
   const c=cli(cl);if(!c)return vuoto('Cliente non più in elenco');const pri=c.a.filter(a=>a.tipo!=='accessorio'),acc=c.a.filter(a=>a.tipo==='accessorio'),k=CON.get(c.cod)||['','','','',''];
@@ -462,7 +473,7 @@ async function apriVecchie(f){
   try{
     await preparaTipi();const st=await leggiStampa(f),v=st.filter(r=>r[2]<'2025-05-01');if(!v.length)throw Error('In questa stampa non ci sono bolle prima del 01/05/2025.');
     const lotto=await mandaLotto(v);lavoro('Aggiorno il portale…');const x=await rpc('carica_bolle_vecchie',{p_lotto:lotto});
-    vecchi={};VEN=null;esito=`<div class="avv g"><b>${nr(x.nuove)} righe vecchie caricate</b>${x.righe>x.nuove?`, ${nr(x.righe-x.nuove)} c'erano già`:''}. Le quantità non cambiano.</div>`
+    vecchi={};vecC={};VEN=null;esito=`<div class="avv g"><b>${nr(x.nuove)} righe vecchie caricate</b>${x.righe>x.nuove?`, ${nr(x.righe-x.nuove)} c'erano già`:''}. Le quantità non cambiano.</div>`
   }catch(x){esito=`<div class="avv r"><b>File non caricato.</b> ${e(x.message||x)}</div>`}
   occupato='';if(tab==='file')disegna()}
 async function apriFile(t,f){
@@ -635,7 +646,7 @@ function disegna(){
   const v=form==='rich'?vRichN:form!==null?vRitiro:cl?vCliente:VISTE[tab];
   metti((ok?`<div class="avv ${okT}" role="status">${ok}</div>`:'')+avvPosta()+v());ok='';okT='g';
   $$('[data-mis]').forEach(x=>x.indeterminate=true);instAgg();
-  if(form==='rich'){rcli();rdyn();rcon()}else if(form!==null){foto=[];rifirma=false;mats();tela($('#firma'),$('#puli'));miaFirma()}else if(cl&&cli(cl)&&!cli(cl).div)vStorico();
+  if(form==='rich'){rcli();rdyn();rcon()}else if(form!==null){foto=[];rifirma=false;mats();tela($('#firma'),$('#puli'));miaFirma()}else if(cl&&cli(cl)&&!cli(cl).div){vStorico();if(attAp!==null)quando(attAp)}
   segui(y0)}
 /* ---------- tasto e gesto Indietro del telefono: ogni schermata e' una voce della cronologia ----------
    Sotto a tutto c'e' una voce "base": arrivarci vuol dire essere sulla prima schermata, e si esce solo con un secondo Indietro.
@@ -671,6 +682,7 @@ addEventListener('popstate',async v=>{
 function vai(){disegna();scrollTo(0,0)}
 const pulito=async()=>form===null||chiedi('Lasci la scheda senza inviarla?','Sì, lascia','Resta qui');
 document.addEventListener('click',async v=>{
+  const at=ME&&!v.target.closest('button,a')&&v.target.closest('[data-att]');if(at)return apriAtt(at);
   const b=v.target.closest('button');if(!b||!ME)return;const d=b.dataset;
   try{
   if(pre&&occupato&&(d.tab||'lascia'in d))return;                 // caricamento in corso: si aspetta la fine
@@ -681,7 +693,7 @@ document.addEventListener('click',async v=>{
   else if('vniente'in d){vq='';VF={ag:'',prov:'',loc:''};mostra=60;disegna()}
   else if('verapri'in d){verAp=true;disegna()}
   else if(d.ver){b.disabled=true;const id=crypto.randomUUID(),s=await manda({id,tipo:'verifica',p:{id,cod:cl,esito:d.ver,nota:$('#vnota').value.trim(),il:new Date().toISOString()}});verAp=false;ok=s==='ok'?'Verifica salvata.':s==='linea'?'Salvata sul telefono: parte da sola quando torna la linea.':'Verifica non riuscita, riprova più tardi.';okT=s==='ok'?'g':'r';disegna()}
-  else if(d.cl){verAp=false;cl=d.cl;conAp=false;vai()}
+  else if(d.cl){verAp=false;cl=d.cl;conAp=false;attAp=null;vai()}
   else if('back'in d){cl=null;vai()}
   else if('annulla'in d){if(!await pulito())return;form=null;vai()}
   else if(d.form){form=/^\d+$/.test(d.form)?+d.form:d.form;fc=cl?cli(cl):null;fa=typeof form==='number'?fc.a[form]:null;if(form==='rich'){RF={...RF0};rfAp=false}if(form==='rich')fr={tipo:'ritiro',cod:cl||''};vai()}
@@ -700,7 +712,7 @@ document.addEventListener('click',async v=>{
   else if(d.seg){if(d.seg==='annulla'&&!await chiedi('Annulli questo ritiro? Resta in Archivio come annullato e il banco torna al cliente.'))return;b.disabled=true;const s=await rpc('segna_ritiro',{p_id:d.id,p_azione:d.seg});await carica();ok={inserito:'Spostato in Archivio.',contabilizzato:'Archiviato e verificato.',da_inserire:'Rimesso in Da inserire.',annullato:'Ritiro annullato.'}[s];if(d.seg==='altro_ritiro')ok='Va bene, questo ritiro resta da inserire.';disegna()}
   else if(d.az){b.disabled=true;try{await rpc('azione_richiesta',{p_id:d.id,p_azione:d.az});ok={prendi:'È tua: gli altri vedono che ci vai tu.',lascia:'La richiesta è di nuovo libera.',fatta:'Segnata come fatta: l\'ufficio la chiude.'}[d.az];await carica();disegna()}catch(x){if(senzaRete(x))throw x;await carica();avviso(x)}}
   else if('con'in d){conAp=!conAp;disegna()}
-  else if('vecchie'in d){const c=cl;b.disabled=true;b.textContent='Cerco…';try{vecchi[c]=await rpc('storico_vecchio',{p_cod:vero(c)});if(cl===c&&$('#sto'))vSto(storichi[vero(c)]||[])}catch(x){b.disabled=false;b.innerHTML=VEDIV;throw x}}
+  else if('vecchie'in d){const c=cl;b.disabled=true;b.textContent='Cerco…';try{vecchi[c]=await vecchio(c);if(cl===c&&$('#sto'))vSto(storichi[vero(c)]||[])}catch(x){b.disabled=false;b.innerHTML=VEDIV;throw x}}
   else if('consalva'in d){b.disabled=true;await rpc('salva_contatto',{p:{cod:cl,referente:$('#rref').value,cellulare:$('#rcell').value,orari:$('#rorari').value,chiusura:chiusi('rchiu'),dove:$('#rdove').value}});conAp=false;await carica();ok='Salvato.';disegna()}
   else if(d.chiudi){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.chiudi,p_risposta:$('#ri'+d.chiudi).value});await carica();ok='Richiesta segnata come evasa.';disegna()}
   else if(d.riapri){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.riapri,p_riapri:true});await carica();ok='Richiesta riaperta.';fs='aperta';disegna()}
@@ -724,7 +736,7 @@ document.addEventListener('click',async v=>{
   else if(d.ust){const u=UT.find(u=>u.id===d.ust);if(!await chiedi((u.attivo?'Disattivo ':'Riattivo ')+u.nome+'?'))return;await gestione({azione:'stato',id:u.id,attivo:!u.attivo});UT=null;disegna()}
   }catch(x){b.disabled=false;avviso(x)}});
 // dal PC: frecce per scorrere i clienti trovati, Invio per scegliere
-document.addEventListener('keydown',v=>{if(v.target.id!=='rq')return;
+document.addEventListener('keydown',v=>{if((v.key==='Enter'||v.key===' ')&&v.target.dataset?.att){v.preventDefault();return apriAtt(v.target)}if(v.target.id!=='rq')return;
   if(v.key==='ArrowDown'||v.key==='ArrowUp'){v.preventDefault();rmuovi(v.key==='ArrowDown'?1:-1)}
   else if(v.key==='Enter'){v.preventDefault();const r=$$('#rc [data-rcod]')[ri];if(r)rprendi(r.dataset.rcod)}});
 let attesa;
