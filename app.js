@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-24s',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-24t',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -22,8 +22,8 @@ const tieni=(k,v)=>idb('kv','put',v,k).catch(()=>{}),prendi=k=>idb('kv','get',k)
 let ME=null,D=null,CODA=[],RIC=[],EVASE=null,MIEI=[],RIT=null,ARC=null,UT=null,ANOM=null,IMP=null,OFF=false,letto=0;
 let tab='',cl=null,form=null,q='',pv='',mostra=60,ok='',okT='g',sub='da',qa='',fs='aperta',ft='',fo='data',fr={},sto={},storichi={},CON=new Map(),conAp=false,VEC=new Map(),vecOk=false,VTUT=new Set(),ri=0;
 const RT={ritiro:'Ritiro da fare',riparazione:'Riparazione',sostituzione:'Sostituzione',consegna:'Consegna attrezzatura',nuovo:'Consegna a cliente nuovo',anomalia:'Anomalia da controllare'};
-const TAB={autista:[['cerca','Clienti'],['usc','Movimenti'],['rich','Richieste'],['miei','I miei ritiri']],agente:[['cerca','I miei clienti'],['usc','Movimenti'],['rich','Richieste']],
- admin:[['rit','Ritiri'],['rich','Richieste'],['cerca','Clienti'],['usc','Movimenti'],['file','File'],['anom','Anomalie'],['vis','Visibilità'],['ut','Utenti']]};
+const TAB={autista:[['cerca','Clienti'],['usc','Movimenti'],['rich','Richieste'],['miei','I miei ritiri']],agente:[['cerca','I miei clienti'],['ver','Da verificare'],['usc','Movimenti'],['rich','Richieste']],
+ admin:[['rit','Ritiri'],['rich','Richieste'],['cerca','Clienti'],['ver','Da verificare'],['usc','Movimenti'],['file','File'],['anom','Anomalie'],['vis','Visibilità'],['ut','Utenti']]};
 const RUOLI={admin:'Ufficio (amministratore)',autista:'Autista',agente:'Agente o padroncino'};
 const ST={da_inserire:['Da inserire','o'],inserito:['Inserito in Mexal','g'],contabilizzato:['Inserito e verificato','g'],annullato:['Annullato','']};
 const adm=()=>ME.ruolo==='admin',cli=c=>D.cli.get(c),cliR=c=>cli(c)||VEC.get(c);   // cliR: anche chi oggi non ha attrezzatura
@@ -151,7 +151,7 @@ document.addEventListener('visibilitychange',async()=>{if(document.hidden||!ME||
 
 /* ---------- clienti ---------- */
 const pezzi=c=>c.a.filter(a=>a.tipo!=='accessorio').reduce((s,a)=>s+Math.max(0,resta(a)),0);
-const FL0={ag:'',loc:'',tipo:'',art:'',seg:'',ver:''};let verAp=false,FL={...FL0},flAp=null;
+const FL0={ag:'',loc:'',tipo:'',art:'',seg:''};let verAp=false,FL={...FL0},flAp=null;
 const flA=()=>!!(FL.tipo||FL.art||FL.seg),passaA=a=>{const r=resta(a);return (!FL.tipo||a.tipo===FL.tipo)&&(!FL.art||a.art===FL.art)&&(FL.seg==='neg'?r<0:FL.seg==='pos'?r>0&&(a.tipo!=='accessorio'||FL.tipo||FL.art):r!==0)};
 const pezziF=c=>flA()?c.a.filter(passaA).reduce((s,a)=>s+(FL.seg==='neg'?resta(a):Math.max(0,resta(a))),0):pezzi(c);
 function vFiltri(tutti){
@@ -161,17 +161,29 @@ function vFiltri(tutti){
   const tp=new Set(),mo=new Map();for(const c of tutti)for(const a of c.a){tp.add(a.tipo);if(!FL.tipo||a.tipo===FL.tipo)mo.set(a.art,a.d)}
   return `<div class="card filtri">${adm()&&ag.length>1?una('fl_ag','Agente','Tutti',ag.map(x=>[x,x]),FL.ag):''}${una('pv','Provincia','Tutte',uni(c=>c.prov).map(x=>[x,x]),pv)}${una('fl_loc','Località','Tutte',loc.map(x=>[x,x]),FL.loc)}
   ${una('fl_tipo','Tipo di attrezzatura','Tutti',Object.entries(D.tipi).filter(([k])=>tp.has(k)),FL.tipo)}${una('fl_art','Modello','Tutti',[...mo].sort((x,y)=>x[1].localeCompare(y[1])).map(([k,d])=>[k,d+' ('+k+')']),FL.art)}
-  ${una('fl_seg','Quantità','Tutte',[['pos','Solo chi ha attrezzatura'],...(adm()?[['neg','Solo negative (errori)']]:[])],FL.seg)}${ME.ruolo==='autista'?'':una('fl_ver','Verifica','Tutti',[['da',EV.da],['ce',EV.ce],['non_ce','Non c\'è più o chiuso']],FL.ver)}</div>`}
+  ${una('fl_seg','Quantità','Tutte',[['pos','Solo chi ha attrezzatura'],...(adm()?[['neg','Solo negative (errori)']]:[])],FL.seg)}</div>`}
 function vCerca(){
-  const k=norm(q).trim().split(/\s+/).filter(Boolean),tutti=[...D.cli.values()],l=tutti.filter(c=>(!pv||c.prov===pv)&&(!FL.ag||c.ag===FL.ag)&&(!FL.loc||c.loc===FL.loc)&&(!FL.ver||statoV(c)===FL.ver||FL.ver==='non_ce'&&statoV(c)==='chiuso')&&(!flA()||c.a.some(passaA))&&k.every(x=>c.k.includes(x)));
-  const nv={};for(const c of tutti){const s=statoV(c);if(s)nv[s]=(nv[s]||0)+1}if(FL.ver)l.sort((x,y)=>x.loc.localeCompare(y.loc)||x.nome.localeCompare(y.nome));
+  const k=norm(q).trim().split(/\s+/).filter(Boolean),tutti=[...D.cli.values()],l=tutti.filter(c=>(!pv||c.prov===pv)&&(!FL.ag||c.ag===FL.ag)&&(!FL.loc||c.loc===FL.loc)&&(!flA()||c.a.some(passaA))&&k.every(x=>c.k.includes(x)));
   const nf=[pv,...Object.values(FL)].filter(Boolean).length;if(flAp===null)flAp=adm()&&innerWidth>700;
   return `<div><input type="search" id="q" value="${e(q)}" placeholder="Cliente, codice, paese o modello" aria-label="Cerca"></div>
-  <div class="az"><button class="btn" data-fl="apri" aria-expanded="${flAp}">${flAp?'Chiudi i filtri':'Filtri'}${nf?` <span class="n">${nf}</span>`:''}</button>${nf||q?'<button class="btn" data-fl="via">Togli i filtri</button>':''}${nv.da?`<button class="btn" data-fver="da" aria-pressed="${FL.ver==='da'}">Banchi da verificare <span class="n">${nr(nv.da)}</span></button>`:''}${adm()&&nv.non_ce+(nv.chiuso||0)||adm()&&nv.chiuso?`<button class="btn" data-fver="non_ce" aria-pressed="${FL.ver==='non_ce'}">Non trovati <span class="n">${nr((nv.non_ce||0)+(nv.chiuso||0))}</span></button>`:''}</div>${flAp?vFiltri(tutti):''}
+  <div class="az"><button class="btn" data-fl="apri" aria-expanded="${flAp}">${flAp?'Chiudi i filtri':'Filtri'}${nf?` <span class="n">${nf}</span>`:''}</button>${nf||q?'<button class="btn" data-fl="via">Togli i filtri</button>':''}</div>${flAp?vFiltri(tutti):''}
   <p class="nota"><b>${nr(l.length)} client${l.length===1?'e':'i'}, ${nr(l.reduce((s,c)=>s+pezziF(c),0))} pezzi</b>${flA()?'':' (accessori esclusi)'}${D.agg.generale?', dati Mexal del '+dt(D.agg.generale):''}${D.agg.ferrero?', Ferrero del '+dt(D.agg.ferrero):''}</p>
-  ${l.length?`<div class="list">${l.slice(0,mostra).map(c=>`<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${sotto(c)}</small>${FL.ver&&esitoV(c)?`<small>${EV[esitoV(c)[0]]}, ${e(esitoV(c)[2])} ${dto(esitoV(c)[3])}${esitoV(c)[1]?': '+e(esitoV(c)[1]):''}</small>`:''}</span>${bdg(pezziF(c)+' pz')}</button>`).join('')}</div>`:vuoto(D.cli.size?'Nessun cliente trovato':'Non ci sono ancora dati')}
+  ${l.length?`<div class="list">${l.slice(0,mostra).map(c=>`<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${sotto(c)}</small></span>${bdg(pezziF(c)+' pz')}</button>`).join('')}</div>`:vuoto(D.cli.size?'Nessun cliente trovato':'Non ci sono ancora dati')}
   ${l.length>mostra?'<button class="btn full" data-altri>Mostra altri</button>':''}
   ${ME.ruolo==='autista'?'<button class="btn full" data-form="fuori">Ritiro presso un cliente non in elenco</button>':''}`}
+// menu "Da verificare": agenti, padroncini e ufficio. In Clienti non se ne vede traccia
+let vq='',vs='da',VF={ag:'',prov:'',loc:''};
+function vVer(){
+  const k=norm(vq).trim().split(/\s+/).filter(Boolean),g=c=>{const s=statoV(c);return s==='chiuso'?'non_ce':s},tutti=[...D.cli.values()].filter(g),n=x=>tutti.filter(c=>g(c)===x).length,di=tutti.filter(c=>g(c)===vs);
+  const uni=(l,f)=>Object.fromEntries([...new Set(l.map(f).filter(Boolean))].sort((x,y)=>x.localeCompare(y)).map(x=>[x,x])),una=(id,et,vuota,l,v)=>`<div><label for="${id}">${et}</label><select id="${id}">${opt({'':vuota,...l,...v?{[v]:v}:{}},v)}</select></div>`;
+  const l=di.filter(c=>(!VF.ag||c.ag===VF.ag)&&(!VF.prov||c.prov===VF.prov)&&(!VF.loc||c.loc===VF.loc)&&k.every(x=>c.k.includes(x))).sort((x,y)=>x.loc.localeCompare(y.loc)||x.nome.localeCompare(y.nome));
+  return `<div class="kpi tre">${[['da','Da verificare'],['ce','C\'è ancora'],['non_ce','Non trovati']].map(([s,t])=>`<button data-vs="${s}" aria-pressed="${vs===s}"><b>${nr(n(s))}</b>${t}</button>`).join('')}</div>
+  <p class="nota">${{da:'Hanno un banco, ma dal 2025 non ci risultano acquisti, consegne o ritiri. Apri il cliente e segna se il banco c\'è ancora.',ce:'Il banco è stato visto dal cliente.',non_ce:'Il banco non c\'è più o il locale è chiuso. Quando il reso è in Mexal, il cliente esce da solo da qui.'}[vs]}</p>
+  <input type="search" id="vq" value="${e(vq)}" placeholder="Cliente, codice, paese o modello" aria-label="Cerca tra i banchi da verificare">
+  <div class="card filtri" style="margin-top:10px">${adm()?una('vf_ag','Agente','Tutti',uni(di,c=>c.ag),VF.ag):''}${una('vf_prov','Provincia','Tutte',uni(di,c=>c.prov),VF.prov)}${una('vf_loc','Località','Tutte',uni(di.filter(c=>!VF.prov||c.prov===VF.prov),c=>c.loc),VF.loc)}</div>${vq||VF.ag||VF.prov||VF.loc?'<button class="btn" data-vniente>Togli i filtri</button>':''}
+  <p class="nota"><b>${nr(l.length)} client${l.length===1?'e':'i'}, ${nr(l.reduce((t,c)=>t+pezzi(c),0))} pezzi</b> (accessori esclusi)</p>
+  ${l.length?`<div class="list">${l.slice(0,mostra).map(c=>{const x=esitoV(c);return `<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${sotto(c)}</small>${x?`<small>${EV[x[0]]}, ${e(x[2])} ${dto(x[3])}${x[1]?': '+e(x[1]):''}</small>`:''}</span>${bdg(pezzi(c)+' pz')}</button>`}).join('')}</div>`:vuoto(vs==='da'&&!di.length?'Nessun banco da verificare':'Nessun cliente trovato')}
+  ${l.length>mostra?'<button class="btn full" data-altri>Mostra altri</button>':''}`}
 function rigaAtt(a){const w=a.rit+inCoda(a),re=resta(a);
   return `<div class="row"><span class="q" ${re<0?'style="color:var(--red)"':''}>${re}</span><span class="t"><b>${e(a.d)}</b><small>${e(D.tipi[a.tipo]||a.tipo)}, ${e(a.art)}${a.fonte==='ferrero'?', proprietà Ferrero':''}</small>${a.alt?`<small>presso ${e(a.ind)}</small>`:''}
   ${w?`<small>${w} già ritirat${w>1?'i':'o'}, ancora da scaricare in Mexal</small>`:''}${a.cons>0?`<small>${a.cons} consegnat${a.cons>1?'i':'o'} da poco, non ancora nel file Mexal</small>`:a.cons<0?`<small>${-a.cons} res${a.cons<-1?'i':'o'} con bolla, non ancora nel file Mexal</small>`:''}${a.q<0?'<small>quantità negativa: errore in Mexal</small>':''}</span>
@@ -183,7 +195,7 @@ function vCliente(){
   ${k[4]?`<dt>Il banco è in</dt><dd><b>${e(k[4])}</b></dd>`:''}<dt>Telefono</dt><dd>${c.tel?`<a href="tel:${e(c.tel.replace(/[^\d+]/g,''))}">${e(c.tel)}</a>`:'manca in Mexal'}</dd><dt>Agente</dt><dd>${e(c.ag)}</dd>${k[1]||k[0]?`<dt>Cellulare</dt><dd>${k[1]?tel(k[1]):''} ${e(k[0])}</dd>`:''}${k[2]?`<dt>Orari</dt><dd>${e(k[2])}</dd>`:''}${k[3]?`<dt>Chiuso</dt><dd>${e(k[3])}${chiuso(k[3])?' '+bdg('Oggi chiuso','r'):''}</dd>`:''}</dl>${k[4]?portami(k[4]):portami(c.ind,c.loc,c.prov)}
   ${conAp?`${campiCon(k)}<div class="az"><button class="btn main" data-consalva>Salva</button><button class="btn" data-con>Annulla</button></div>`:`<button class="btn" data-con>${k.some(Boolean)?'Modifica':'Aggiungi'} orari, cellulare e luogo</button>`}</div>
   ${RIC.filter(x=>x.cod===c.cod).map(x=>`<div class="avv"><b>${RT[x.tipo]}</b>${x.attrezzature.length?': '+e(x.attrezzature.join(', ')):''}${x.per_il?', per il '+dt(x.per_il):''}${x.note?`<br>${e(x.note)}`:''}</div>`).join('')}
-  ${vVerifica(c)}
+  ${tab==='ver'?vVerifica(c):''}
   <div class="sez">Attrezzature in comodato</div>
   ${pri.length?`<div class="list">${pri.map(rigaAtt).join('')}</div>`:vuoto('Nessuna attrezzatura in comodato')}
   ${acc.length?`<details><summary>Accessori (${acc.length})</summary><div class="list">${acc.map(rigaAtt).join('')}</div></details>`:''}
@@ -571,11 +583,11 @@ async function salvaUt(b){const er=m=>$('#err').textContent=m,ruolo=$('#uruolo')
   try{if(fu.id)await gestione({azione:'modifica',id:fu.id,ruolo,agenti_mexal:ag});else{const nome=$('#unome').value.trim(),username=$('#uuser').value.trim();if(!nome)throw Error('Scrivi nome e cognome.');const r=await gestione({azione:'crea',nome,username,ruolo,agenti_mexal:ag});pwNuova=mostraPw(nome,username,r.password)}UT=fu=null;vai()}catch(x){b.disabled=false;er(x.message)}}
 
 /* ---------- disegno ed eventi ---------- */
-const VISTE={usc:vUsc,cerca:vCerca,rich:vRich,miei:vMiei,rit:vRit,file:vFile,anom:vAnom,vis:vVis,ut:vUt};
+const VISTE={usc:vUsc,cerca:vCerca,ver:vVer,rich:vRich,miei:vMiei,rit:vRit,file:vFile,anom:vAnom,vis:vVis,ut:vUt};
 function linea(){const l=$('#linea'),n=CODA.length,off=OFF||!navigator.onLine;l.hidden=!off&&!n;l.textContent=[off?`Senza linea: vedi i dati salvati${letto?' il '+dto(letto):''}.`:'',n?`${n} ${n===1?'invio aspetta':'invii aspettano'} sul telefono.`:''].filter(Boolean).join(' ')}
 function avviso(x){ok=senzaRete(x)?'Serve la linea per questa operazione.':e(x.message||x);okT='r';disegna()}
 // mentre si scrive in una ricerca il campo resta lo stesso e cambia solo il resto: se si ricrea, la tastiera Android perde lettere
-const CERCHE=['q','cercap','qa','visq','uq','aq','ufq'];
+const CERCHE=['q','vq','cercap','qa','visq','uq','aq','ufq'];
 function metti(h){
   const m=$('#m'),c=document.activeElement,t=document.createElement('template');
   if(c&&m.contains(c)&&CERCHE.includes(c.id)){
@@ -589,12 +601,45 @@ function metti(h){
       return}}
   m.innerHTML=h}
 function disegna(){
+  const y0=scrollY;
   linea();const nn={rit:RIT?.length,rich:adm()?RIC.length:0,miei:CODA.length};
   $('#tabs').innerHTML=TAB[ME.ruolo].map(([k,t])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${t}${nn[k]?`<span class="n">${nn[k]}</span>`:''}</button>`).join('');
   const v=form==='rich'?vRichN:form!==null?vRitiro:cl?vCliente:VISTE[tab];
   metti((ok?`<div class="avv ${okT}" role="status">${ok}</div>`:'')+avvPosta()+v());ok='';okT='g';
   $$('[data-mis]').forEach(x=>x.indeterminate=true);instAgg();
-  if(form==='rich'){rcli();rdyn();rcon()}else if(form!==null){foto=[];rifirma=false;mats();tela($('#firma'),$('#puli'));miaFirma()}else if(cl&&cli(cl)&&!cli(cl).div)vStorico()}
+  if(form==='rich'){rcli();rdyn();rcon()}else if(form!==null){foto=[];rifirma=false;mats();tela($('#firma'),$('#puli'));miaFirma()}else if(cl&&cli(cl)&&!cli(cl).div)vStorico();
+  segui(y0)}
+/* ---------- tasto e gesto Indietro del telefono: ogni schermata e' una voce della cronologia ----------
+   Sotto a tutto c'e' una voce "base": arrivarci vuol dire essere sulla prima schermata, e si esce solo con un secondo Indietro.
+   Le voci si aggiungono solo dopo un tocco: Chrome salta quelle aggiunte da sole. */
+let MUTO=0,tBase=0;
+history.scrollRestoration='manual';if(history.state?.nav)history.replaceState(null,'');
+const nav=()=>{const s={tab,cl,form,fu:fu?1:0,pre:pre?1:0,con:conAp,sub:tab==='rit'?sub:'',vs,vq,VF:{...VF},q,pv,FL:{...FL},mostra};return{s,k:JSON.stringify([tab,cl,form,s.fu,s.pre,s.con,s.sub,tab==='ver'?vs:''])}};
+const muovi=n=>{MUTO++;history.go(n)};
+function segui(y){
+  if(MUTO||!ME)return;const h=history.state,x=nav();
+  if(!h?.nav)return history.replaceState({nav:1,base:1,n:0,k:x.k,s:x.s},'');
+  if(h.base)return;
+  if(x.k===h.k)return void(JSON.stringify(x.s)!==JSON.stringify(h.s)&&history.replaceState({...h,...x},''));
+  if(x.k===h.p)return muovi(-1);
+  // da una scheda gia' inviata o lasciata non ci si torna: la schermata nuova prende il suo posto
+  if(h.s.form!==null||h.s.fu||h.s.pre)return history.replaceState({...h,...x},'');
+  history.replaceState({...h,y},'');history.pushState({nav:1,n:h.n+1,p:h.k,...x},'')}
+document.addEventListener('click',()=>{const h=history.state;if(ME&&!MUTO&&h?.base){clearTimeout(tBase);avvisoUscita(false);history.pushState({nav:1,n:h.n+1,...nav()},'')}},true);
+function avvisoUscita(si){$('#uscita')?.remove();if(si){const d=document.createElement('div');d.id='uscita';d.setAttribute('role','status');d.textContent='Torna indietro ancora una volta per uscire';document.body.append(d)}}
+addEventListener('popstate',async v=>{
+  const h=v.state;if(MUTO){MUTO--;return segui(scrollY)}
+  if(!ME||!h?.nav)return;
+  // tendina, calendario o domanda aperti: Indietro chiude solo quelli
+  if(document.querySelector('.tn-f')){muovi(1);return document.querySelector('.tn-f button')?.click()}
+  if(document.querySelector('.tn-p')){muovi(1);return document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))}
+  if(!$('#menu').hidden){muovi(1);return $('#chi').click()}
+  if(!$('#s-pass').hidden){muovi(1);return $('#p-back').hidden||$('#p-back').click()}
+  if(pre&&occupato)return muovi(1);
+  if(form!==null){muovi(1);if(await pulito()){form=null;vai()}return}
+  if(h.base){avvisoUscita(true);clearTimeout(tBase);tBase=setTimeout(()=>{avvisoUscita(false);if(history.state?.base)muovi(1)},2500);return}
+  const s=h.s;tab=TAB[ME.ruolo].some(t=>t[0]===s.tab)?s.tab:TAB[ME.ruolo][0][0];cl=s.cl;form=fu=pre=null;conAp=verAp=false;pwNuova='';if(s.sub)sub=s.sub;q=s.q;pv=s.pv;FL={...FL0,...s.FL};vs=s.vs;vq=s.vq;VF={...s.VF};mostra=s.mostra;
+  disegna();scrollTo(0,h.y||0)});
 function vai(){disegna();scrollTo(0,0)}
 const pulito=async()=>form===null||chiedi('Lasci la scheda senza inviarla?','Sì, lascia','Resta qui');
 document.addEventListener('click',async v=>{
@@ -604,7 +649,8 @@ document.addEventListener('click',async v=>{
   if(d.tab){if(!await pulito())return;tab=d.tab;cl=form=pre=fu=ult=null;pwNuova='';esito='';mostra=60;vai();if(!RIT&&adm())RIT=[]}
   else if('altri'in d){mostra+=100;disegna()}
   else if(d.gr){tab='cerca';cl=null;q=d.gr;pv='';for(const k in FL)FL[k]='';mostra=60;vai()}
-  else if(d.fver){FL.ver=FL.ver===d.fver?'':d.fver;mostra=60;disegna()}
+  else if(d.vs){vs=d.vs;mostra=60;vai()}
+  else if('vniente'in d){vq='';VF={ag:'',prov:'',loc:''};mostra=60;disegna()}
   else if('verapri'in d){verAp=true;disegna()}
   else if(d.ver){b.disabled=true;const id=crypto.randomUUID(),s=await manda({id,tipo:'verifica',p:{id,cod:cl,esito:d.ver,nota:$('#vnota').value.trim(),il:new Date().toISOString()}});verAp=false;ok=s==='ok'?'Verifica salvata.':s==='linea'?'Salvata sul telefono: parte da sola quando torna la linea.':'Verifica non riuscita, riprova più tardi.';okT=s==='ok'?'g':'r';disegna()}
   else if(d.cl){verAp=false;cl=d.cl;conAp=false;vai()}
@@ -657,13 +703,14 @@ document.addEventListener('input',v=>{const t=v.target;
   if(t.id==='pdata')pre.data=t.value;
   if(t.id==='rq')rsel();
   if(t.id==='cercav'){const k=norm(t.value);$$('.scelte [data-t]').forEach(x=>x.hidden=!x.dataset.t.includes(k))}
-  if(CERCHE.includes(t.id)){if(t.id==='ufq'){ufQ=t.value;ufN=40}else if(t.id==='q')q=t.value;else if(t.id==='aq')aq=t.value;else if(t.id==='uq')uq=t.value;else if(t.id==='visq'){visQ=t.value;for(const a of VART)delete a.era}else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(disegna,250)}});
+  if(CERCHE.includes(t.id)){if(t.id==='ufq'){ufQ=t.value;ufN=40}else if(t.id==='q')q=t.value;else if(t.id==='aq')aq=t.value;else if(t.id==='vq')vq=t.value;else if(t.id==='uq')uq=t.value;else if(t.id==='visq'){visQ=t.value;for(const a of VART)delete a.era}else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(disegna,250)}});
 document.addEventListener('change',async v=>{const t=v.target;try{
   if(t.dataset.file){const f=t.files[0];if(f)await apriFile(t.dataset.file,f)}
   else if(t.id==='sda'){if(t.value){taglia(t.value);localStorage.setItem('stampa_da',t.value);disegna()}}
   else if(['up','uv','ud','ua'].includes(t.id)){if(t.id==='up'){up=t.value;if(up==='date'&&!ud){ua=iso(new Date());ud=ua.slice(0,8)+'01'}}else if(t.id==='uv')uv=t.value;else if(t.value){if(t.id==='ud')ud=t.value;else ua=t.value}US=null;disegna()}
   else if(['aco','aag','apr'].includes(t.id)){if(t.id==='aco')aco=t.value;else if(t.id==='aag')aag=t.value;else apr=t.value;disegna()}
   else if(t.id==='pv'){pv=t.value;FL.loc='';mostra=60;disegna()}
+  else if(t.id.startsWith('vf_')){const k=t.id.slice(3);VF[k]=t.value;if(k==='prov')VF.loc='';mostra=60;disegna()}
   else if(t.id.startsWith('fl_')){const k=t.id.slice(3);FL[k]=t.value;if(k==='tipo')FL.art='';mostra=60;disegna()}
   else if(t.id==='cq')mats();
   else if(t.id==='rt'){fr.tipo=t.value;rcli();rdyn();rcon()}
