@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-24j',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-24k',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -474,7 +474,7 @@ function vFile(){
   <p class="nota">Prima di caricarlo lo filtri come in Excel e decidi cosa entra.</p>${sc('generale','Scegli il file generale','main','.xlsm,.xlsx')}${sc('ferrero','Scegli il file Ferrero','','.xlsm,.xlsx')}
   ${D.agg.generale||D.agg.ferrero?`<div class="az">${D.agg.generale?'<button class="btn" data-riv="generale">Rivedi i filtri del generale</button>':''}${D.agg.ferrero?'<button class="btn" data-riv="ferrero">Rivedi i filtri Ferrero</button>':''}</div>`:''}</div>
   <div class="card"><h3>Stampa dei movimenti</h3><p class="nota">La stampa PDF "Scheda movimenti di magazzino", consegne o ritiri, di un giorno o di più anni. Le bolle più recenti del file aggiornano le quantità, quelle vecchie vanno solo nello storico. ${D.agg.generale?'':'<b>Carica prima il file generale.</b>'}</p>${sc('stampa','Scegli la stampa PDF','main','.pdf')}</div>
-  <div class="card"><h3>Anagrafica clienti</h3><dl class="kv"><dt>Clienti</dt><dd>${ANA.clienti?nr(ANA.clienti)+', caricati il '+dto(ANA.il):'mai caricata'}</dd></dl><p class="nota">L'Excel dell'anagrafica di Mexal. Serve a trovare in Nuova richiesta anche chi non ha mai avuto attrezzatura. I fornitori restano fuori.</p>${sc('anagrafica','Scegli l\'anagrafica','','.xlsx,.xlsm,.xls')}</div>
+  <div class="card"><h3>Anagrafica clienti</h3><dl class="kv"><dt>Clienti</dt><dd>${ANA.clienti?nr(ANA.clienti)+', caricati il '+dto(ANA.il):'già inseriti quelli movimentati nel 2025-26'}</dd></dl><p class="nota">Non serve caricare altro: in Nuova richiesta trovi già chi ha comodati e chi ha comprato nel 2025-26. Se un giorno vuoi tutti i clienti, carica qui l'Excel dell'anagrafica di Mexal: i fornitori restano fuori.</p>${sc('anagrafica','Scegli l\'anagrafica','','.xlsx,.xlsm,.xls')}</div>
   ${IMP.length?`<div class="sez">Ultimi file caricati</div><div class="list">${IMP.map(i=>`<div class="row"><span class="t"><b>${i.fonte==='ferrero'?'Ferrero':'Generale'}, dati del ${dt(i.estratto_il)}</b><small>${e(i.nome_file)}, ${nr(i.righe)} righe, caricato il ${dto(i.caricato_il)}</small></span></div>`).join('')}</div>`:''}`}
 
 /* ---------- anomalie, visibilita', utenti ---------- */
