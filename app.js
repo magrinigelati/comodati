@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-24m',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-24n',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -182,7 +182,7 @@ async function storico(cod){cod=vero(cod);if(storichi[cod])return storichi[cod];
 async function vStorico(){
   const cod=cl;let l;try{l=await storico(cod)}catch(x){if(cl===cod&&$('#sto'))$('#sto').innerHTML='<p class="nota">Lo storico si vede solo con la linea.</p>';return}
   if(cl!==cod||!$('#sto')||!l.length)return;const y=[...new Set(l.map(x=>x[0].slice(0,4)))];
-  $('#sto').innerHTML=`<div class="card"><h3>Storico consegne e ritiri</h3>${cli(cod)?.div?'<p class="nota">Di tutti i punti vendita insieme: le bolle di Mexal non dicono quale.</p>':''}${y.map((a,i)=>`<details ${i?'':'open'}><summary>${a}</summary><dl class="kv">${l.filter(x=>x[0].startsWith(a)).map(x=>`<dt>${dt(x[0]).slice(0,5)}</dt><dd>${bdg(x[1]==='R'?'Ritirato':'Consegnato',x[1]==='R'?'':'g')} ${x[5]} ${e(x[4])}<small style="display:block;color:var(--muted);font-weight:400">bolla ${e(x[2].split('/').slice(1).join('/'))}</small></dd>`).join('')}</dl></details>`).join('')}</div>`}
+  $('#sto').innerHTML=`<div class="card"><h3>Storico consegne e ritiri</h3>${y.map((a,i)=>`<details ${i?'':'open'}><summary>${a}</summary><dl class="kv">${l.filter(x=>x[0].startsWith(a)).map(x=>`<dt>${dt(x[0]).slice(0,5)}</dt><dd>${bdg(x[1]==='R'?'Ritirato':'Consegnato',x[1]==='R'?'':'g')} ${x[5]} ${e(x[4])}<small style="display:block;color:var(--muted);font-weight:400">bolla ${e(x[2].split('/').slice(1).join('/'))}</small></dd>`).join('')}</dl></details>`).join('')}</div>`}
 // attrezzatura rientrata negli ultimi 14 mesi e non riconsegnata: e' quella della stagione scorsa
 function annoScorso(l){const da=iso(new Date(Date.now()-425*864e5)),m=new Map();
   for(const x of [...l].reverse()){if(x[0]<da||x[6]==='accessorio')continue;const v=m.get(x[3])||{d:x[4],n:0};v.n=x[1]==='R'?v.n+x[5]:Math.max(0,v.n-x[5]);v.d=x[4];m.set(x[3],v)}
@@ -583,7 +583,7 @@ function disegna(){
   const v=form==='rich'?vRichN:form!==null?vRitiro:cl?vCliente:VISTE[tab];
   metti((ok?`<div class="avv ${okT}" role="status">${ok}</div>`:'')+avvPosta()+v());ok='';okT='g';
   $$('[data-mis]').forEach(x=>x.indeterminate=true);instAgg();
-  if(form==='rich'){rcli();rdyn();rcon()}else if(form!==null){foto=[];rifirma=false;mats();tela($('#firma'),$('#puli'));miaFirma()}else if(cl&&cli(cl))vStorico()}
+  if(form==='rich'){rcli();rdyn();rcon()}else if(form!==null){foto=[];rifirma=false;mats();tela($('#firma'),$('#puli'));miaFirma()}else if(cl&&cli(cl)&&!cli(cl).div)vStorico()}
 function vai(){disegna();scrollTo(0,0)}
 const pulito=async()=>form===null||chiedi('Lasci la scheda senza inviarla?','Sì, lascia','Resta qui');
 document.addEventListener('click',async v=>{
