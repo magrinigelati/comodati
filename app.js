@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-24h',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-24i',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -502,8 +502,8 @@ const ufL=()=>{const k=norm(ufQ).trim().split(/\s+/).filter(Boolean);return UFF.
 function vUff(){
   if(!UFF){rpc('elenco_ufficio').then(x=>{UFF=x;if(tab==='vis')disegna()}).catch(avviso);return ''}
   const l=ufL(),si=UFF.filter(c=>c[6]).length;
-  return `<div class="card"><h3>Clienti dell'ufficio visti dagli autisti</h3><p class="nota">Sono i clienti con agente Magrini R. & Ceci G. o Magrini Raffaele. Gli autisti vedono solo quelli con la spunta: <b>${nr(si)} client${si===1?'e':'i'}</b>. Per aggiungerne uno cercalo per nome e metti la spunta. I clienti nuovi partono senza. Conad, Ce.Di. Marche, Maiora, Coal e Jumbo li vede già chi segue gli agenti che li servono: la spunta li mostra a tutti gli autisti.</p>
-  <input type="search" id="ufq" value="${e(ufQ)}" placeholder="Cerca nome, paese, provincia o agente" aria-label="Cerca un cliente dell'ufficio"><div class="f"><select id="ufv" aria-label="Quali clienti mostrare">${opt({si:'Visibili agli autisti (con la spunta)',no:'Nascosti agli autisti (senza spunta)','':'Tutti e due'},ufV)}</select></div>${ufQ.trim()?'<p class="nota">La ricerca guarda tra tutti i clienti dell\'ufficio, anche quelli fermi da anni.</p>':''}
+  return `<div class="card"><h3>Clienti che hanno come agente Magrini e Ceci</h3><p class="nota">Compresi quelli di Magrini Raffaele. Gli autisti vedono solo quelli con la spunta: adesso <b>${nr(si)} client${si===1?'e':'i'}</b>. Se un cliente non è in elenco, cercalo per nome.</p>
+  <input type="search" id="ufq" value="${e(ufQ)}" placeholder="Cerca nome, paese, provincia o agente" aria-label="Cerca un cliente dell'ufficio"><div class="f"><select id="ufv" aria-label="Quali clienti mostrare">${opt({si:'Attualmente visibili agli autisti',no:'Attualmente nascosti agli autisti','':'Tutti'},ufV)}</select></div>${ufQ.trim()?'<p class="nota">La ricerca guarda tra tutti i clienti dell\'ufficio, anche quelli fermi da anni.</p>':''}
   ${l.length?`<div class="list">${l.slice(0,ufN).map(c=>`<label class="row" style="cursor:pointer"><input type="checkbox" class="ck" data-uf="${e(c[0])}" ${c[6]?'checked':''}><span class="t"><b>${e(c[1])}</b><small>${e(c[2])}${c[3]?' ('+e(c[3])+')':''}, ${e(c[4])}</small></span>${bdg(c[5]+' pz')}</label>`).join('')}</div>`:vuoto('Nessun cliente trovato')}
   ${l.length>ufN?`<button class="btn full" data-ufaltri>Mostra altri (${nr(l.length-ufN)})</button>`:''}</div>`}
 async function caricaVis(){
