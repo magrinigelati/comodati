@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-25a',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-25b',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -641,7 +641,7 @@ function metti(h){
   m.innerHTML=h}
 function disegna(){
   const y0=scrollY;
-  linea();const nn={rit:RIT?.length,rich:adm()?RIC.length:0,miei:CODA.length};
+  linea();const nn={rit:RIT?.length,rich:adm()?RIC.length:0,miei:CODA.length,ver:adm()?[...VRF.es.keys()].filter(k=>{const c=cli(k);return c&&/^(non_ce|chiuso)$/.test(statoV(c))}).length:0};
   $('#tabs').innerHTML=TAB[ME.ruolo].map(([k,t])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${t}${nn[k]?`<span class="n">${nn[k]}</span>`:''}</button>`).join('');
   const v=form==='rich'?vRichN:form!==null?vRitiro:cl?vCliente:VISTE[tab];
   metti((ok?`<div class="avv ${okT}" role="status">${ok}</div>`:'')+avvPosta()+v());ok='';okT='g';
