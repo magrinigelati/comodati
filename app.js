@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-24a',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-24b',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -100,7 +100,7 @@ async function invia1(x){
     try{await rpc('registra_ritiro',{p})}catch(er){if(!/fuori elenco/i.test(er.message))throw er;await rpc('registra_ritiro',{p:{...p,articolo:null}})}
   }else await rpc('invia_richiesta',{p:x.p});
   await idb('coda','delete',x.id);CODA=CODA.filter(c=>c.id!==x.id);
-  if(x.tipo!=='ritiro'||x.p.mail_cliente)mail(x.tipo,x.id)}
+  if(x.tipo!=='ritiro'||x.p.mail_cliente){ult={id:x.id,tipo:x.tipo,a:x.p.mail_cliente||UFFICIO};mail(x.tipo,x.id)}}
 // un giro alla volta: chi arriva mentre si sta gia' inviando entra nello stesso giro
 function svuotaCoda(){return giro||(giro=inviaTutti().finally(()=>giro=null))}
 async function inviaTutti(){
@@ -108,9 +108,20 @@ async function inviaTutti(){
   for(let x;x=CODA.find(c=>!visti.has(c.id));){visti.add(x.id);try{await invia1(x);n++}catch(er){if(senzaRete(er))break;x.errore=er.message;await idb('coda','put',x).catch(()=>{})}}
   return n}
 async function manda(x){x.uid=ME.id;await idb('coda','put',x);CODA.push(x);await svuotaCoda();const r=CODA.find(c=>c.id===x.id);if(!r)await carica();return r?(r.errore?'errore':'linea'):'ok'}
-const mail=(tipo,id)=>sb.functions.invoke('mail-comodati',{body:{tipo,id}}).catch(()=>{});
+// POSTA: esito della mail in questa sessione (invio, ok, ko). Vale piu' di mail_il, che il server riempie gia' mentre sta spedendo
+const POSTA={},INVII={},UFFICIO='info@magrinigelati.it';let ult=null;
+const mail=(tipo,id)=>INVII[id]||(INVII[id]=(async()=>{POSTA[id]='invio';aggPosta(id);let va=false;
+  try{const {data,error}=await sb.functions.invoke('mail-comodati',{body:{tipo,id}});va=!error&&!!data?.inviata}catch(_){}
+  POSTA[id]=va?'ok':'ko';INVII[id]=null;aggPosta(id);return va})());
+const statoMail=r=>POSTA[r.id]||(r.mail_il?'ok':'ko');
+const txtMail=(id,tipo,a,st)=>st==='ok'?`<b style="color:var(--green)">✓ Mail inviata</b> a ${e(a)}`:st==='invio'?`Mail in partenza per ${e(a)}…`:`<b style="color:var(--red)">Mail non partita</b> verso ${e(a)}<br><button class="btn" data-rimail="${id}" data-tipo="${tipo}">Riprova a inviare la mail</button>`;
+const posta=(r,tipo,a)=>`<span data-posta="${r.id}" data-tipo="${tipo}" data-a="${e(a)}">${txtMail(r.id,tipo,a,statoMail(r))}</span>`;
+function avvPosta(){if(!ult||cl||form!==null||tab!==(ult.tipo==='ritiro'?'miei':'rich'))return '';const st=POSTA[ult.id],m=ult.tipo==='ritiro';
+  return `<div class="avv ${{ok:'g',ko:'r'}[st]||''}" id="posta" role="status">${txtMail(ult.id,ult.tipo,ult.a,st)}${st==='ko'?`<br><small>${m?'Il ritiro è comunque registrato: non rifarlo':'La richiesta è comunque registrata: non rifarla'}.</small>`:''}</div>`}
+// cambia solo le scritte della mail, senza ridisegnare la pagina sotto le dita
+function aggPosta(id){for(const s of $$(`[data-posta="${id}"]`))s.innerHTML=txtMail(id,s.dataset.tipo,s.dataset.a,POSTA[id]);if(ult?.id===id&&$('#posta'))$('#posta').outerHTML=avvPosta()}
 // la mail e' partita solo se mail_il e' pieno: se il server di posta non rispondeva si riprova alla prossima apertura
-function riprovaMail(){if(OFF)return;for(const r of MIEI)if(r.mail_cliente&&!r.mail_il)mail('ritiro',r.id);for(const r of RIC)if(!r.mail_il&&(adm()||r.utente_nome===ME.nome))mail('richiesta',r.id)}
+function riprovaMail(){if(OFF)return;for(const r of MIEI)if(r.mail_cliente&&statoMail(r)==='ko')mail('ritiro',r.id);for(const r of RIC)if(statoMail(r)==='ko'&&(adm()||r.utente_nome===ME.nome))mail('richiesta',r.id)}
 addEventListener('online',async()=>{if(!ME)return;const n=await svuotaCoda();await carica();if(n){ok=`Linea tornata: ${n} ${n===1?'invio partito':'invii partiti'}.`;okT='g'}if(libero())disegna();else linea()});
 // si ridisegna da solo soltanto se nessuno sta scrivendo o compilando qualcosa
 const libero=()=>form===null&&!pre&&!fu&&!conAp&&!pwNuova&&!document.activeElement?.matches('input,textarea')&&!document.querySelector('.tn-p,.tn-f');
@@ -206,11 +217,11 @@ async function inviaRitiro(b){
     accessori:$$('[data-acc]:checked').map(x=>x.dataset.acc),note:v('note'),firma_nome:nf?'':v('fnome'),firma:nf?null:$('#firma').toDataURL('image/png'),mail_cliente:v('cmail'),firma_autista:nuova,richieste:$$('[data-rfat]:checked').map(x=>x.dataset.rfat),ritirato_il:new Date().toISOString()};
   let s;try{s=await manda({id,tipo:'ritiro',p,foto:[...foto]})}catch(x){b.disabled=false;return er('Non riesco a salvare sul telefono: '+x.message)}
   if(nuova){ME.firma=nuova;tieni('me',ME)}
-  ok={ok:'Ritiro inviato. L\'ufficio lo trova in Da inserire.'+(p.mail_cliente?' La ricevuta parte verso '+e(p.mail_cliente)+'.':''),linea:'Ritiro salvato sul telefono. Parte da solo appena torna la linea.',errore:'Il ritiro è salvato sul telefono ma l\'ufficio non lo ha ricevuto: guarda sotto.'}[s];okT=s==='errore'?'r':'g';form=cl=null;tab='miei';vai()}
+  ok={ok:'Ritiro inviato. L\'ufficio lo trova in Da inserire.',linea:'Ritiro salvato sul telefono. Parte da solo appena torna la linea.',errore:'Il ritiro è salvato sul telefono ma l\'ufficio non lo ha ricevuto: guarda sotto.'}[s];okT=s==='errore'?'r':'g';form=cl=null;tab='miei';vai()}
 function carta(r,az=''){const loc=r.locale;
   return `<div class="card"><div class="az" style="margin:0;justify-content:space-between"><h3>${e(r.descrizione)}</h3>${loc?bdg(r.errore?'Non inviato':'In attesa di linea',r.errore?'r':'o'):r.avviso==='non_scaricato'?bdg('Non scaricato','r'):bdg(...ST[r.stato])}</div>
   <dl class="kv"><dt>Cliente</dt><dd>${e(r.ragione)}${r.cod?', cod. '+e(r.cod):' (non in elenco)'}</dd>${r.indirizzo||r.localita?`<dt>Dove</dt><dd>${e([r.indirizzo,r.localita].filter(Boolean).join(', '))}</dd>`:''}${r.articolo?`<dt>Codice</dt><dd>${e(r.articolo)}${r.fonte==='ferrero'?', Ferrero':''}</dd>`:''}<dt>Quantità</dt><dd>${r.quantita}</dd><dt>Matricola</dt><dd>${e(r.matricole.join(', '))}</dd>
-  <dt>Ritirato da</dt><dd>${e(r.autista_nome||ME.nome)}, ${dto(r.ritirato_il)}</dd><dt>Firma</dt><dd>${e(r.firma_nome||'nessuno presente')}</dd>${r.accessori?.length?`<dt>Accessori</dt><dd>${e(r.accessori.join(', '))}</dd>`:''}${r.mail_cliente?`<dt>Ricevuta</dt><dd>${r.mail_il?'inviata a':'in partenza per'} ${e(r.mail_cliente)}</dd>`:''}${r.note?`<dt>Nota</dt><dd>${e(r.note)}</dd>`:''}${r.bolla?`<dt>Bolla Mexal</dt><dd>${e(r.bolla.split('/').slice(1).join('/'))}</dd>`:''}</dl>
+  <dt>Ritirato da</dt><dd>${e(r.autista_nome||ME.nome)}, ${dto(r.ritirato_il)}</dd><dt>Firma</dt><dd>${e(r.firma_nome||'nessuno presente')}</dd>${r.accessori?.length?`<dt>Accessori</dt><dd>${e(r.accessori.join(', '))}</dd>`:''}${r.mail_cliente?`<dt>Ricevuta</dt><dd>${loc?'parte con il ritiro, verso '+e(r.mail_cliente):posta(r,'ritiro',r.mail_cliente)}</dd>`:''}${r.note?`<dt>Nota</dt><dd>${e(r.note)}</dd>`:''}${r.bolla?`<dt>Bolla Mexal</dt><dd>${e(r.bolla.split('/').slice(1).join('/'))}</dd>`:''}</dl>
   ${r.errore?`<div class="avv r">${e(r.errore)}</div>`:''}
   ${loc?'':`<button class="btn" data-media="${r.id}">Foto e firma</button>${r.ricevuta_num?` <button class="btn" data-pdf="${r.id}" data-n="${r.ricevuta_num}-${r.ricevuta_anno}">Ricevuta PDF</button>`:''}<div class="media" id="md${r.id}"></div>`}
   ${adm()&&r.fuori_elenco?'<div class="avv">Banco non previsto nel file: controlla prima di inserirlo in Mexal.</div>':''}
@@ -289,7 +300,7 @@ async function inviaRich(b){
   if(p.telefonare&&!nv&&!p.cellulare&&!cli(fr.cod)?.tel)return er('Per telefonare prima serve un numero: scrivi il cellulare.');
   Object.assign(p,{attrezzature:att,anno_scorso:!!$('#anno')?.checked,per_il:v('rper'),note:[v('ran'),v('note')].filter(Boolean).join('. ')});
   b.disabled=true;er('');let s;try{s=await manda({id,tipo:'richiesta',p})}catch(x){b.disabled=false;return er('Non riesco a salvare sul telefono: '+x.message)}
-  ok={ok:'Richiesta inviata, arriva anche per mail all\'ufficio.',linea:'Richiesta salvata sul telefono. Parte da sola appena torna la linea.',errore:'La richiesta è salvata sul telefono ma non è partita: guarda sotto.'}[s];okT=s==='errore'?'r':'g';form=cl=null;tab='rich';fs='aperta';ft='';if(ME.ruolo!=='autista')fo='data';vai()}
+  ok={ok:'Richiesta inviata: l\'ufficio la vede già nel portale.',linea:'Richiesta salvata sul telefono. Parte da sola appena torna la linea.',errore:'La richiesta è salvata sul telefono ma non è partita: guarda sotto.'}[s];okT=s==='errore'?'r':'g';form=cl=null;tab='rich';fs='aperta';ft='';if(ME.ruolo!=='autista')fo='data';vai()}
 function azRich(x){if(x.locale||x.stato!=='aperta'||x.fatta_il||ME.ruolo==='agente')return '';const b=(a,t,m='')=>`<button class="btn ${m}" data-az="${a}" data-id="${x.id}">${t}</button>`;
   if(adm())return x.presa_nome?`<div class="az">${b('lascia','Togli a '+e(x.presa_nome))}</div>`:'';
   if(!x.presa_nome)return `<div class="az">${b('prendi','La prendo io','main')}</div>`;if(!x.presa_mia)return '';
@@ -301,7 +312,7 @@ function vRich(){
   return `<button class="btn main full" style="margin-top:0" data-form="rich">Nuova richiesta</button>
   <div class="fil"><label>Stato<select id="fs">${opt({aperta:'Aperte',evasa:'Evase'},fs)}</select></label><label>Tipo<select id="ft">${opt({'':'Tutti',...RT},ft)}</select></label><label>Ordina per<select id="fo">${opt({data:'Data',agente:'Agente',zona:'Zona'},fo)}</select></label></div>`
   +(l.map(x=>{const h=fo==='agente'?x.agente||'Senza agente':fo==='zona'?'Provincia '+(x.prov||'?'):'',t=h&&h!==g?`<div class="sez">${e(h)}</div>`:'';g=h;return t+`<div class="card"><div class="az" style="margin:0;justify-content:space-between"><h3>${RT[x.tipo]}</h3>${x.locale?bdg(x.errore?'Non inviata':'In attesa di linea',x.errore?'r':'o'):x.stato!=='aperta'?bdg('Evasa','g'):x.fatta_il?bdg('Fatta, da chiudere','g'):x.presa_nome?bdg(x.presa_mia?'La fai tu':'Presa in carico'):bdg('Aperta','o')}</div>${x.telefonare&&x.stato==='aperta'&&!x.fatta_il?'<div class="avv"><b>Telefonare prima di andare.</b></div>':''}
-  <dl class="kv"><dt>Cliente</dt><dd>${e(x.ragione)}${x.cod?', cod. '+e(x.cod):' (nuovo)'}</dd><dt>Dove</dt><dd>${mappa(x.indirizzo,x.localita,x.prov)}</dd>${CON.get(x.cod)?.[4]?`<dt>Il banco è in</dt><dd><b>${e(CON.get(x.cod)[4])}</b></dd>`:''}${x.telefono?`<dt>Telefono</dt><dd>${tel(x.telefono)}</dd>`:''}${x.cellulare||x.referente?`<dt>Cellulare</dt><dd>${x.cellulare?tel(x.cellulare):''}${x.referente?` ${e(x.referente)}`:''}</dd>`:''}${x.orari?`<dt>Orari</dt><dd>${e(x.orari)}</dd>`:''}${x.chiusura?`<dt>Chiuso</dt><dd>${e(x.chiusura)}${x.stato==='aperta'&&chiuso(x.chiusura)?' '+bdg('Oggi chiuso','r'):''}</dd>`:''}${x.attrezzature.length?`<dt>Cosa</dt><dd>${x.attrezzature.map(e).join('<br>')}${x.anno_scorso?'<br>'+bdg('Come l\'anno scorso'):''}</dd>`:''}${x.sostituire_con?`<dt>Con</dt><dd>${e(x.sostituire_con)}</dd>`:''}${x.per_il?`<dt>Per il</dt><dd>${dt(x.per_il)}</dd>`:''}${x.agente?`<dt>Agente</dt><dd>${e(x.agente)}</dd>`:''}<dt>Inviata da</dt><dd>${e(x.utente_nome)}${x.creata_il?', '+dto(x.creata_il):''}</dd>${x.note?`<dt>Note</dt><dd style="white-space:pre-line">${e(x.note)}</dd>`:''}${x.presa_nome?`<dt>In carico a</dt><dd>${e(x.presa_nome)}, ${dto(x.presa_il)}</dd>`:''}${x.fatta_il?`<dt>Fatta</dt><dd>${dto(x.fatta_il)}${x.fatta_nota?', '+e(x.fatta_nota):''}</dd>`:''}${x.evasa_il?`<dt>Evasa il</dt><dd>${dto(x.evasa_il)}</dd>`:''}${x.risposta?`<dt>Risposta</dt><dd>${e(x.risposta)}</dd>`:''}</dl>
+  <dl class="kv"><dt>Cliente</dt><dd>${e(x.ragione)}${x.cod?', cod. '+e(x.cod):' (nuovo)'}</dd><dt>Dove</dt><dd>${mappa(x.indirizzo,x.localita,x.prov)}</dd>${CON.get(x.cod)?.[4]?`<dt>Il banco è in</dt><dd><b>${e(CON.get(x.cod)[4])}</b></dd>`:''}${x.telefono?`<dt>Telefono</dt><dd>${tel(x.telefono)}</dd>`:''}${x.cellulare||x.referente?`<dt>Cellulare</dt><dd>${x.cellulare?tel(x.cellulare):''}${x.referente?` ${e(x.referente)}`:''}</dd>`:''}${x.orari?`<dt>Orari</dt><dd>${e(x.orari)}</dd>`:''}${x.chiusura?`<dt>Chiuso</dt><dd>${e(x.chiusura)}${x.stato==='aperta'&&chiuso(x.chiusura)?' '+bdg('Oggi chiuso','r'):''}</dd>`:''}${x.attrezzature.length?`<dt>Cosa</dt><dd>${x.attrezzature.map(e).join('<br>')}${x.anno_scorso?'<br>'+bdg('Come l\'anno scorso'):''}</dd>`:''}${x.sostituire_con?`<dt>Con</dt><dd>${e(x.sostituire_con)}</dd>`:''}${x.per_il?`<dt>Per il</dt><dd>${dt(x.per_il)}</dd>`:''}${x.agente?`<dt>Agente</dt><dd>${e(x.agente)}</dd>`:''}<dt>Inviata da</dt><dd>${e(x.utente_nome)}${x.creata_il?', '+dto(x.creata_il):''}</dd>${!x.locale&&(adm()||x.utente_nome===ME.nome)&&(x.stato==='aperta'||x.mail_il)?`<dt>Mail</dt><dd>${posta(x,'richiesta',UFFICIO)}</dd>`:''}${x.note?`<dt>Note</dt><dd style="white-space:pre-line">${e(x.note)}</dd>`:''}${x.presa_nome?`<dt>In carico a</dt><dd>${e(x.presa_nome)}, ${dto(x.presa_il)}</dd>`:''}${x.fatta_il?`<dt>Fatta</dt><dd>${dto(x.fatta_il)}${x.fatta_nota?', '+e(x.fatta_nota):''}</dd>`:''}${x.evasa_il?`<dt>Evasa il</dt><dd>${dto(x.evasa_il)}</dd>`:''}${x.risposta?`<dt>Risposta</dt><dd>${e(x.risposta)}</dd>`:''}</dl>
   ${x.errore?`<div class="avv r">${e(x.errore)}</div>`:''}${x.scheda?.length?`<details><summary>Scheda cliente${x.scheda_num?' n. '+x.scheda_num:''}</summary><dl class="kv">${x.scheda.map(([a,b])=>`<dt>${e(a)}</dt><dd>${e(b)}</dd>`).join('')}</dl></details>`:''}
   ${x.stato==='aperta'&&!x.fatta_il?(CON.get(x.cod)?.[4]?portami(CON.get(x.cod)[4]):portami(x.indirizzo,x.localita,x.prov)):''}${azRich(x)}${!adm()||x.locale?'':x.stato==='aperta'?`<div class="f"><label for="ri${x.id}">Risposta (facoltativa)</label><input type="text" id="ri${x.id}"></div><button class="btn main full" data-chiudi="${x.id}">Segna come evasa</button>`:`<button class="btn full" data-riapri="${x.id}">Riapri</button>`}</div>`}).join('')||(fs==='evasa'&&!EVASE?'<p class="nota">Carico…</p>':vuoto('Nessuna richiesta')))}
 
@@ -506,7 +517,7 @@ function disegna(){
   linea();const nn={rit:RIT?.length,rich:adm()?RIC.length:0,miei:CODA.length};
   $('#tabs').innerHTML=TAB[ME.ruolo].map(([k,t])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${t}${nn[k]?`<span class="n">${nn[k]}</span>`:''}</button>`).join('');
   const v=form==='rich'?vRichN:form!==null?vRitiro:cl?vCliente:VISTE[tab];
-  $('#m').innerHTML=(ok?`<div class="avv ${okT}" role="status">${ok}</div>`:'')+v();ok='';okT='g';
+  $('#m').innerHTML=(ok?`<div class="avv ${okT}" role="status">${ok}</div>`:'')+avvPosta()+v();ok='';okT='g';
   $$('[data-mis]').forEach(x=>x.indeterminate=true);instAgg();
   if(form==='rich'){rcli();rdyn();rcon()}else if(form!==null){foto=[];rifirma=false;mats();tela($('#firma'),$('#puli'));miaFirma()}else if(cl&&cli(cl))vStorico()}
 function vai(){disegna();scrollTo(0,0)}
@@ -515,7 +526,7 @@ document.addEventListener('click',async v=>{
   const b=v.target.closest('button');if(!b||!ME)return;const d=b.dataset;
   try{
   if(pre&&occupato&&(d.tab||'lascia'in d))return;                 // caricamento in corso: si aspetta la fine
-  if(d.tab){if(!await pulito())return;tab=d.tab;cl=form=pre=fu=null;pwNuova='';esito='';mostra=60;vai();if(!RIT&&adm())RIT=[]}
+  if(d.tab){if(!await pulito())return;tab=d.tab;cl=form=pre=fu=ult=null;pwNuova='';esito='';mostra=60;vai();if(!RIT&&adm())RIT=[]}
   else if('altri'in d){mostra+=100;disegna()}
   else if(d.cl){cl=d.cl;conAp=false;vai()}
   else if('back'in d){cl=null;vai()}
@@ -525,6 +536,7 @@ document.addEventListener('click',async v=>{
   else if(d.tfoto){foto.splice(+d.tfoto,1);mostraFoto()}
   else if(b.id==='inviaR')await inviaRitiro(b);
   else if(b.id==='inviaS')await inviaRich(b);
+  else if(d.rimail)await mail(d.tipo,d.rimail);
   else if('riprova'in d){b.disabled=true;const n=await svuotaCoda();await carica();ok=n?`${n} ${n===1?'invio partito':'invii partiti'}.`:'Non sono ancora partiti.';okT=n?'g':'r';disegna()}
   else if(d.pdf)await ricevutaPdf(b);
   else if('rifirma'in d){rifirma=true;miaFirma()}
