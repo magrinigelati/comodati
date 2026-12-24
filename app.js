@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-24k',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-24l',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -556,11 +556,25 @@ async function salvaUt(b){const er=m=>$('#err').textContent=m,ruolo=$('#uruolo')
 const VISTE={usc:vUsc,cerca:vCerca,rich:vRich,miei:vMiei,rit:vRit,file:vFile,anom:vAnom,vis:vVis,ut:vUt};
 function linea(){const l=$('#linea'),n=CODA.length,off=OFF||!navigator.onLine;l.hidden=!off&&!n;l.textContent=[off?`Senza linea: vedi i dati salvati${letto?' il '+dto(letto):''}.`:'',n?`${n} ${n===1?'invio aspetta':'invii aspettano'} sul telefono.`:''].filter(Boolean).join(' ')}
 function avviso(x){ok=senzaRete(x)?'Serve la linea per questa operazione.':e(x.message||x);okT='r';disegna()}
+// mentre si scrive in una ricerca il campo resta lo stesso e cambia solo il resto: se si ricrea, la tastiera Android perde lettere
+const CERCHE=['q','cercap','qa','visq','uq','aq','ufq'];
+function metti(h){
+  const m=$('#m'),c=document.activeElement,t=document.createElement('template');
+  if(c&&m.contains(c)&&CERCHE.includes(c.id)){
+    t.innerHTML=h;const nu=t.content.querySelector('#'+c.id),su=(x,fine)=>{let n=0;for(;x&&x!==fine;x=x.parentNode)n++;return n};
+    if(nu&&su(c,m)===su(nu,t.content)){
+      if(c.value!==nu.value)c.value=nu.value;
+      for(let o=c,n=nu;o!==m;o=o.parentNode,n=n.parentNode){
+        const p=o.parentNode,l=[...n.parentNode.childNodes],i=l.indexOf(n);
+        for(const x of [...p.childNodes])if(x!==o)x.remove();
+        o.before(...l.slice(0,i));o.after(...l.slice(i+1))}
+      return}}
+  m.innerHTML=h}
 function disegna(){
   linea();const nn={rit:RIT?.length,rich:adm()?RIC.length:0,miei:CODA.length};
   $('#tabs').innerHTML=TAB[ME.ruolo].map(([k,t])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${t}${nn[k]?`<span class="n">${nn[k]}</span>`:''}</button>`).join('');
   const v=form==='rich'?vRichN:form!==null?vRitiro:cl?vCliente:VISTE[tab];
-  $('#m').innerHTML=(ok?`<div class="avv ${okT}" role="status">${ok}</div>`:'')+avvPosta()+v();ok='';okT='g';
+  metti((ok?`<div class="avv ${okT}" role="status">${ok}</div>`:'')+avvPosta()+v());ok='';okT='g';
   $$('[data-mis]').forEach(x=>x.indeterminate=true);instAgg();
   if(form==='rich'){rcli();rdyn();rcon()}else if(form!==null){foto=[];rifirma=false;mats();tela($('#firma'),$('#puli'));miaFirma()}else if(cl&&cli(cl))vStorico()}
 function vai(){disegna();scrollTo(0,0)}
@@ -621,7 +635,7 @@ document.addEventListener('input',v=>{const t=v.target;
   if(t.id==='pdata')pre.data=t.value;
   if(t.id==='rq')rsel();
   if(t.id==='cercav'){const k=norm(t.value);$$('.scelte [data-t]').forEach(x=>x.hidden=!x.dataset.t.includes(k))}
-  if(['q','cercap','qa','visq','uq','aq','ufq'].includes(t.id)){if(t.id==='ufq'){ufQ=t.value;ufN=40}else if(t.id==='q')q=t.value;else if(t.id==='aq')aq=t.value;else if(t.id==='uq')uq=t.value;else if(t.id==='visq'){visQ=t.value;for(const a of VART)delete a.era}else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(()=>{const p=$('#'+t.id)?.selectionStart;disegna();const n=$('#'+t.id);if(n){n.focus();n.setSelectionRange(p,p)}},180)}});
+  if(CERCHE.includes(t.id)){if(t.id==='ufq'){ufQ=t.value;ufN=40}else if(t.id==='q')q=t.value;else if(t.id==='aq')aq=t.value;else if(t.id==='uq')uq=t.value;else if(t.id==='visq'){visQ=t.value;for(const a of VART)delete a.era}else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(disegna,250)}});
 document.addEventListener('change',async v=>{const t=v.target;try{
   if(t.dataset.file){const f=t.files[0];if(f)await apriFile(t.dataset.file,f)}
   else if(t.id==='sda'){if(t.value){taglia(t.value);localStorage.setItem('stampa_da',t.value);disegna()}}
