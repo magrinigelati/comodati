@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-24n',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-24o',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -150,14 +150,14 @@ function vFiltri(tutti){
   const una=(id,et,vuota,l,v)=>`<div><label for="${id}">${et}</label><select id="${id}"><option value="">${vuota}</option>${opz(l,v)}</select></div>`;
   const ag=uni(c=>c.ag),loc=[...new Set(tutti.filter(c=>!pv||c.prov===pv).map(c=>c.loc).filter(Boolean))].sort((x,y)=>x.localeCompare(y));
   const tp=new Set(),mo=new Map();for(const c of tutti)for(const a of c.a){tp.add(a.tipo);if(!FL.tipo||a.tipo===FL.tipo)mo.set(a.art,a.d)}
-  return `<div class="card filtri">${ag.length>1?una('fl_ag','Agente','Tutti',ag.map(x=>[x,x]),FL.ag):''}${una('fl_loc','Località','Tutte',loc.map(x=>[x,x]),FL.loc)}
+  return `<div class="card filtri">${ME.ruolo!=='autista'&&ag.length>1?una('fl_ag','Agente','Tutti',ag.map(x=>[x,x]),FL.ag):''}${una('pv','Provincia','Tutte',uni(c=>c.prov).map(x=>[x,x]),pv)}${una('fl_loc','Località','Tutte',loc.map(x=>[x,x]),FL.loc)}
   ${una('fl_tipo','Tipo di attrezzatura','Tutti',Object.entries(D.tipi).filter(([k])=>tp.has(k)),FL.tipo)}${una('fl_art','Modello','Tutti',[...mo].sort((x,y)=>x[1].localeCompare(y[1])).map(([k,d])=>[k,d+' ('+k+')']),FL.art)}
   ${una('fl_seg','Quantità','Tutte',[['pos','Solo chi ha attrezzatura'],...(adm()?[['neg','Solo negative (errori)']]:[])],FL.seg)}</div>`}
 function vCerca(){
   const k=norm(q).trim().split(/\s+/).filter(Boolean),tutti=[...D.cli.values()],l=tutti.filter(c=>(!pv||c.prov===pv)&&(!FL.ag||c.ag===FL.ag)&&(!FL.loc||c.loc===FL.loc)&&(!flA()||c.a.some(passaA))&&k.every(x=>c.k.includes(x)));
-  const pr=[...new Set(tutti.map(c=>c.prov).filter(Boolean))].sort(),nf=Object.values(FL).filter(Boolean).length;if(flAp===null)flAp=adm()&&innerWidth>700;
-  return `<div class="due"><input type="search" id="q" value="${e(q)}" placeholder="Cliente, codice, paese o modello" aria-label="Cerca"><select id="pv" aria-label="Provincia"><option value="">Tutte</option>${pr.map(p=>`<option ${p===pv?'selected':''}>${e(p)}</option>`).join('')}</select></div>
-  <div class="az"><button class="btn" data-fl="apri" aria-expanded="${flAp}">${flAp?'Chiudi i filtri':'Filtri'}${nf?` <span class="n">${nf}</span>`:''}</button>${nf||pv||q?'<button class="btn" data-fl="via">Togli i filtri</button>':''}</div>${flAp?vFiltri(tutti):''}
+  const nf=[pv,...Object.values(FL)].filter(Boolean).length;if(flAp===null)flAp=adm()&&innerWidth>700;
+  return `<div><input type="search" id="q" value="${e(q)}" placeholder="Cliente, codice, paese o modello" aria-label="Cerca"></div>
+  <div class="az"><button class="btn" data-fl="apri" aria-expanded="${flAp}">${flAp?'Chiudi i filtri':'Filtri'}${nf?` <span class="n">${nf}</span>`:''}</button>${nf||q?'<button class="btn" data-fl="via">Togli i filtri</button>':''}</div>${flAp?vFiltri(tutti):''}
   <p class="nota"><b>${nr(l.length)} client${l.length===1?'e':'i'}, ${nr(l.reduce((s,c)=>s+pezziF(c),0))} pezzi</b>${flA()?'':' (accessori esclusi)'}${D.agg.generale?', dati Mexal del '+dt(D.agg.generale):''}${D.agg.ferrero?', Ferrero del '+dt(D.agg.ferrero):''}</p>
   ${l.length?`<div class="list">${l.slice(0,mostra).map(c=>`<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${sotto(c)}</small></span>${bdg(pezziF(c)+' pz')}</button>`).join('')}</div>`:vuoto(D.cli.size?'Nessun cliente trovato':'Non ci sono ancora dati')}
   ${l.length>mostra?'<button class="btn full" data-altri>Mostra altri</button>':''}
