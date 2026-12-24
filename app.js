@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-24b',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-24c',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -20,13 +20,13 @@ const tieni=(k,v)=>idb('kv','put',v,k).catch(()=>{}),prendi=k=>idb('kv','get',k)
 
 /* ---------- stato ---------- */
 let ME=null,D=null,CODA=[],RIC=[],EVASE=null,MIEI=[],RIT=null,ARC=null,UT=null,ANOM=null,IMP=null,OFF=false,letto=0;
-let tab='',cl=null,form=null,q='',pv='',mostra=60,ok='',okT='g',sub='da',qa='',fs='aperta',ft='',fo='data',fr={},sto={},storichi={},CON=new Map(),conAp=false;
+let tab='',cl=null,form=null,q='',pv='',mostra=60,ok='',okT='g',sub='da',qa='',fs='aperta',ft='',fo='data',fr={},sto={},storichi={},CON=new Map(),conAp=false,VEC=new Map(),vecOk=false,ri=0;
 const RT={ritiro:'Ritiro da fare',riparazione:'Riparazione',sostituzione:'Sostituzione',consegna:'Consegna attrezzatura',nuovo:'Consegna a cliente nuovo',anomalia:'Anomalia da controllare'};
 const TAB={autista:[['cerca','Clienti'],['usc','Movimenti'],['rich','Richieste'],['miei','I miei ritiri']],agente:[['cerca','I miei clienti'],['usc','Movimenti'],['rich','Richieste']],
  admin:[['rit','Ritiri'],['rich','Richieste'],['cerca','Clienti'],['usc','Movimenti'],['file','File'],['anom','Anomalie'],['vis','Visibilità'],['ut','Utenti']]};
 const RUOLI={admin:'Ufficio (amministratore)',autista:'Autista',agente:'Agente o padroncino'};
 const ST={da_inserire:['Da inserire','o'],inserito:['Inserito in Mexal','g'],contabilizzato:['Inserito e verificato','g'],annullato:['Annullato','']};
-const adm=()=>ME.ruolo==='admin',cli=c=>D.cli.get(c);
+const adm=()=>ME.ruolo==='admin',cli=c=>D.cli.get(c),cliR=c=>cli(c)||VEC.get(c);   // cliR: anche chi oggi non ha attrezzatura
 const senzaRete=x=>!navigator.onLine||/fetch|network|load failed|timeout/i.test(String(x?.message||x));
 async function rpc(f,a){const {data,error}=await sb.rpc(f,a);if(error)throw error;return data}
 async function sel(p){const {data,error}=await p;if(error)throw error;return data}
@@ -45,7 +45,7 @@ $('#cambiapw').onclick=()=>{$('#menu').hidden=true;$('#p-back').hidden=false;sch
 $('#chi').onclick=()=>{const m=$('#menu');m.hidden=!m.hidden;$('#chi').setAttribute('aria-expanded',!m.hidden)};
 $('#aggiorna').onclick=async()=>{$('#menu').hidden=true;await svuotaCoda();await carica();vai()};
 $('#esci').onclick=async()=>{const n=CODA.length;if(n&&!await chiedi(`Hai ${n} invii ancora sul telefono. Restano salvati e partono quando rientri con questo utente. Esci lo stesso?`))return;
-  await sb.auth.signOut({scope:'local'});for(const k of ['me','elenco','rich','miei'])await idb('kv','delete',k).catch(()=>{});location.reload()};
+  await sb.auth.signOut({scope:'local'});for(const k of ['me','elenco','rich','miei','con','vec'])await idb('kv','delete',k).catch(()=>{});location.reload()};
 async function avvia(){
   let s=null;try{s=(await sb.auth.getSession()).data.session}catch(_){}
   const vecchio=await prendi('me');
@@ -61,7 +61,7 @@ async function avvia(){
   fo=ME.ruolo==='autista'?'zona':'data';tieni('me',ME);if(!TAB[ME.ruolo].some(t=>t[0]===tab))tab=TAB[ME.ruolo][0][0];
   $('#chi').textContent=ME.nome;schermo('#s-app');$('#m').innerHTML='<p class="nota">Carico i dati…</p>';
   CODA=(await idb('coda','getAll').catch(()=>[])).filter(x=>x.uid===ME.id);
-  await svuotaCoda();await carica();vai();riprovaMail()}
+  await svuotaCoda();await carica();vai();riprovaMail();caricaVec()}
 
 /* ---------- dati ---------- */
 async function carica(){
@@ -77,6 +77,12 @@ async function carica(){
     else monta({clienti:[],righe:[],tipi:{}});
     if(!senzaRete(x)){ok='I dati non si sono caricati: '+e(x.message||x);okT='r'}
   }}
+// clienti senza attrezzatura: servono solo per scegliere il cliente di una richiesta, si caricano a parte
+async function caricaVec(){
+  if(vecOk)return;let l;
+  try{l=await rpc('clienti_tutti');vecOk=true;tieni('vec',{uid:ME.id,l})}catch(_){const c=await prendi('vec');l=c?.uid===ME.id?c.l:[]}
+  VEC=new Map();for(const [cod,nome,ind,loc,prov,tel,ag] of l)if(!cli(cod))VEC.set(cod,{cod,nome,ind,loc,prov,tel,ag,a:[],nas:[]});
+  if($('#rq'))rsel()}
 const CAMPI='id,autista,autista_nome,fonte,cod,ragione,localita,indirizzo,articolo,descrizione,quantita,matricole,accessori,note,foto,firma_nome,mail_cliente,mail_il,fuori_elenco,ritirato_il,ricevuta_num,ricevuta_anno,stato,avviso,bolla,inserito_il,contabilizzato_il';
 const contatti=l=>{CON=new Map(l.map(([cod,...x])=>[cod,x.map(y=>y||'')]))};
 function monta(el){
@@ -267,19 +273,26 @@ const chiuso=(s,d=new Date())=>!!s&&s.includes(GG[(d.getDay()+6)%7]);
 const portami=(i,l,p)=>i?`<a class="btn full" style="text-decoration:none;color:inherit;margin-bottom:10px" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent([i,l,p].filter(Boolean).join(', '))}&travelmode=driving&dir_action=navigate" target="_blank" rel="noopener">Portami lì</a>`:'';
 const tel=t=>`<a href="tel:${e(t.replace(/[^\d+]/g,''))}">${e(t)}</a>`,mappa=(i,l,p)=>`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([i,l,p].filter(Boolean).join(', '))}" target="_blank" rel="noopener">${e([i,l].filter(Boolean).join(', '))}${p?' ('+e(p)+')':''}</a>`;
 const campiCon=([rf,ce,or,ch,dv]=['','','','',''])=>`<div class="g2">${inp('rref','Con chi parlare','text',rf)}${inp('rcell','Cellulare','tel',ce)}</div>${inp('rorari','Orari di apertura','text',or).replace('<input','<input placeholder="Es. 7-13 e 16-21"')}${giorni('rchiu',ch)}${inp('rdove','Dove si trova il banco, se non è all\'indirizzo qui sopra','text',dv).replace('<input','<input maxlength="160" placeholder="Via, numero e paese"')}`;
-function rcon(){const el=$('#rcon'),n=fr.tipo==='nuovo',c=CON.get(fr.cod);if(!n&&!cli(fr.cod))return el.innerHTML='';
+function rcon(){const el=$('#rcon'),n=fr.tipo==='nuovo',c=CON.get(fr.cod);if(!n&&!cliR(fr.cod))return el.innerHTML='';
   el.innerHTML=`<div class="sez">Per andarci</div>${n?inp('rorari','Orari di apertura').replace('<input','<input placeholder="Es. 7-13 e 16-21"'):campiCon(c)}<label class="sp"><input type="checkbox" id="rtel"> Telefonare prima di andare</label>${n?'':'<p class="nota">Restano collegati al cliente: la prossima volta li trovi già scritti.</p>'}`}
 const vRichN=()=>`<button class="btn" data-annulla>Annulla</button><div class="card" style="margin-top:10px"><h3>Nuova richiesta</h3>
   <div class="f"><label for="rt">Cosa serve</label><select id="rt">${opt(RT,fr.tipo)}</select></div><div id="rcli"></div><div id="rdyn"></div><div id="rcon"></div>
   ${inp('rper','Per quando (facoltativo)','date')}<div class="f"><label for="note">Note</label><textarea id="note" rows="4" maxlength="1500" placeholder="Tutto quello che serve sapere: scale, accesso, parcheggio, cosa non funziona…"></textarea></div>
   <p class="nota">Arriva anche per mail all'ufficio.</p><p class="err" id="err" role="alert"></p><button class="btn main full" id="inviaS">Invia la richiesta</button></div>`;
-// scelta del cliente: si scrive un pezzo del nome e si sceglie dalla tendina
-function rcli(){if(fr.tipo==='nuovo')return $('#rcli').innerHTML='';const c=cli(fr.cod);
+// scelta del cliente: si scrive e i risultati escono subito sotto, senza una seconda ricerca
+function rcli(){if(fr.tipo==='nuovo')return $('#rcli').innerHTML='';const c=cliR(fr.cod);
   $('#rcli').innerHTML=c?`<div class="f"><span class="l">Cliente</span><div class="az" style="margin:0;align-items:center"><b>${e(c.nome)}</b>, ${e(c.loc)} <button class="btn" type="button" data-cambia>Cambia</button></div></div>`
-   :`<div class="f"><label for="rq">Cliente</label><input type="search" id="rq" placeholder="Scrivi nome, codice o paese"></div><div class="f"><select id="rc" aria-label="Scegli il cliente"></select></div>`;if(!c)rsel()}
-function rsel(){const k=norm($('#rq').value).trim().split(/\s+/),l=[...D.cli.values()].filter(c=>k.every(x=>c.k.includes(x)));$('#rc').innerHTML=`<option value="">${l.length>200?'Scrivi qualcosa per restringere ('+nr(l.length)+' clienti)':l.length?'Scegli tra '+l.length+(l.length===1?' cliente':' clienti'):'Nessun cliente trovato'}</option>`+l.slice(0,200).map(c=>`<option value="${e(c.cod)}">${e(c.nome)}, ${e(c.loc)}</option>`).join('')}
+   :`<div class="f"><label for="rq">Cliente</label><input type="search" id="rq" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rc" placeholder="Scrivi nome, codice o paese"><div id="rc"></div></div>`;if(!c){rsel();caricaVec()}}
+function rsel(){
+  const q=norm($('#rq').value).trim(),k=q.split(/\s+/),tutti=[...D.cli.values(),...[...VEC.values()].filter(c=>!cli(c.cod))],el=$('#rc');ri=0;$('#rq').setAttribute('aria-expanded',String(!!q));
+  if(!q)return el.innerHTML=`<p class="nota">Cerca tra ${nr(tutti.length)} clienti.</p>`;
+  const l=tutti.filter(c=>{c.kr??=norm([c.nome,c.cod,c.loc,c.ind,c.tel].join(' '));return k.every(x=>c.kr.includes(x))}).map(c=>[norm(c.nome).startsWith(q)?0:1,c]).sort((a,b)=>a[0]-b[0]||a[1].nome.localeCompare(b[1].nome)).map(x=>x[1]);
+  el.innerHTML=l.length?`<div class="list ris" role="listbox" aria-label="Clienti trovati">${l.slice(0,100).map((c,i)=>`<button type="button" class="row${i?'':' su'}" role="option" aria-selected="${!i}" data-rcod="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${e(c.loc)}${c.prov?' ('+e(c.prov)+')':''}, cod. ${e(c.cod)}${VEC.has(c.cod)?', oggi senza attrezzatura':''}</small></span></button>`).join('')}</div><p class="nota">${l.length>100?`Primi 100 di ${nr(l.length)}: scrivi ancora qualcosa per restringere.`:l.length===1?'1 cliente trovato':nr(l.length)+' clienti trovati'}</p>`
+   :'<p class="nota">Nessun cliente trovato. Se è nuovo, in "Cosa serve" scegli "Consegna a cliente nuovo".</p>'}
+function rmuovi(n){const r=$$('#rc [data-rcod]');if(!r.length)return;ri=Math.max(0,Math.min(r.length-1,ri+n));r.forEach((x,i)=>{x.classList.toggle('su',i===ri);x.setAttribute('aria-selected',String(i===ri))});r[ri].scrollIntoView({block:'nearest'})}
+const rprendi=c=>{fr.cod=c;rcli();rdyn();rcon()};
 async function rdyn(){
-  const t=fr.tipo,c=cli(fr.cod),box=d=>`<label class="sp"><input type="checkbox" data-ratt="${e(d)}"> ${e(d)}</label>`,el=$('#rdyn');
+  const t=fr.tipo,c=cliR(fr.cod),box=d=>`<label class="sp"><input type="checkbox" data-ratt="${e(d)}"> ${e(d)}</label>`,el=$('#rdyn');
   if(t==='nuovo')return el.innerHTML=scheda();if(!c)return el.innerHTML='';
   if(t==='consegna'){el.innerHTML='<div id="annob"><p class="nota">Cerco cosa aveva l\'anno scorso…</p></div>'+inp('raltro','Altra attrezzatura da portare');
     let l=null;try{l=annoScorso(await storico(c.cod))}catch(_){}
@@ -293,11 +306,11 @@ async function inviaRich(b){
   if(t==='nuovo'){if(!v('n_nome')||!v('n_loc')||!(v('n_tel')||v('n_cell')))return er('Servono almeno ragione sociale, località e un telefono.');for(const x of $$('[data-altro]'))if(x.value.trim())att.push(x.dataset.altro+': '+x.value.trim());if(v('n_vert'))att.push('Espositore verticale '+v('n_vert'));
     const righe=SK.flatMap(([,c])=>c.map(([i,l,k])=>[l,k==='date'?dt(v('n_'+i)):v('n_'+i)])).concat([['Ora consigliata',v('n_ora')]]).filter(x=>x[1]);
     p={id,tipo:t,ragione:v('n_nome'),localita:v('n_loc'),prov:v('n_prov').slice(0,2),telefono:v('n_tel')||v('n_cell'),scheda:righe}}
-  else if(!cli(fr.cod))return er('Scegli il cliente.');
+  else if(!cliR(fr.cod))return er('Scegli il cliente.');
   if(t==='sostituzione'){if(!att.length)return er('Scegli cosa va sostituito.');p.sostituire_con=al}else if(al)att.push(al);
   if(!att.length&&t!=='anomalia')return er('Indica almeno un\'attrezzatura.');
   const nv=t==='nuovo';Object.assign(p,{referente:v('rref'),cellulare:nv?v('n_cell'):v('rcell'),orari:v('rorari'),chiusura:nv?v('n_rip'):chiusi('rchiu'),telefonare:$('#rtel')?.checked||false,indirizzo:nv?v('n_ind'):'',dove:nv?'':v('rdove')});
-  if(p.telefonare&&!nv&&!p.cellulare&&!cli(fr.cod)?.tel)return er('Per telefonare prima serve un numero: scrivi il cellulare.');
+  if(p.telefonare&&!nv&&!p.cellulare&&!cliR(fr.cod)?.tel)return er('Per telefonare prima serve un numero: scrivi il cellulare.');
   Object.assign(p,{attrezzature:att,anno_scorso:!!$('#anno')?.checked,per_il:v('rper'),note:[v('ran'),v('note')].filter(Boolean).join('. ')});
   b.disabled=true;er('');let s;try{s=await manda({id,tipo:'richiesta',p})}catch(x){b.disabled=false;return er('Non riesco a salvare sul telefono: '+x.message)}
   ok={ok:'Richiesta inviata: l\'ufficio la vede già nel portale.',linea:'Richiesta salvata sul telefono. Parte da sola appena torna la linea.',errore:'La richiesta è salvata sul telefono ma non è partita: guarda sotto.'}[s];okT=s==='errore'?'r':'g';form=cl=null;tab='rich';fs='aperta';ft='';if(ME.ruolo!=='autista')fo='data';vai()}
@@ -307,7 +320,7 @@ function azRich(x){if(x.locale||x.stato!=='aperta'||x.fatta_il||ME.ruolo==='agen
   return `<div class="az">${x.cod&&cli(x.cod)&&['ritiro','sostituzione'].includes(x.tipo)?`<button class="btn main" data-cl="${e(x.cod)}">Vai al ritiro</button>`:''}${b('fatta','Segna come fatta',x.tipo==='ritiro'?'':'main')}${b('lascia','Non posso più')}</div>`}
 function vRich(){
   if(fs==='evasa'&&!EVASE)rpc('elenco_richieste',{p_evase:true}).then(x=>{EVASE=x;if(tab==='rich'&&form===null&&!cl)disegna()}).catch(avviso);
-  const l=(fs==='aperta'?daCoda('richiesta').map(x=>({...x,ragione:x.ragione||cli(x.cod)?.nome||'',localita:x.localita||cli(x.cod)?.loc||'',prov:x.prov||'',agente:cli(x.cod)?.ag||'',utente_nome:ME.nome,creata_il:null})).concat(RIC):EVASE||[]).filter(x=>!ft||x.tipo===ft);
+  const l=(fs==='aperta'?daCoda('richiesta').map(x=>({...x,ragione:x.ragione||cliR(x.cod)?.nome||'',localita:x.localita||cliR(x.cod)?.loc||'',prov:x.prov||'',agente:cliR(x.cod)?.ag||'',utente_nome:ME.nome,creata_il:null})).concat(RIC):EVASE||[]).filter(x=>!ft||x.tipo===ft);
   const k={data:()=>'',agente:x=>x.agente||'zz',zona:x=>x.prov+' '+x.localita}[fo];if(fo!=='data')l.sort((a,b)=>k(a).localeCompare(k(b))||String(b.creata_il).localeCompare(String(a.creata_il)));let g='';
   return `<button class="btn main full" style="margin-top:0" data-form="rich">Nuova richiesta</button>
   <div class="fil"><label>Stato<select id="fs">${opt({aperta:'Aperte',evasa:'Evase'},fs)}</select></label><label>Tipo<select id="ft">${opt({'':'Tutti',...RT},ft)}</select></label><label>Ordina per<select id="fo">${opt({data:'Data',agente:'Agente',zona:'Zona'},fo)}</select></label></div>`
@@ -532,7 +545,8 @@ document.addEventListener('click',async v=>{
   else if('back'in d){cl=null;vai()}
   else if('annulla'in d){if(!await pulito())return;form=null;vai()}
   else if(d.form){form=/^\d+$/.test(d.form)?+d.form:d.form;fc=cl?cli(cl):null;fa=typeof form==='number'?fc.a[form]:null;if(form==='rich')fr={tipo:'ritiro',cod:cl||''};vai()}
-  else if('cambia'in d){fr.cod='';rcli();rdyn();rcon()}
+  else if('cambia'in d){fr.cod='';rcli();rdyn();rcon();$('#rq')?.focus()}
+  else if(d.rcod)rprendi(d.rcod)
   else if(d.tfoto){foto.splice(+d.tfoto,1);mostraFoto()}
   else if(b.id==='inviaR')await inviaRitiro(b);
   else if(b.id==='inviaS')await inviaRich(b);
@@ -566,6 +580,10 @@ document.addEventListener('click',async v=>{
   else if(d.upw){const u=UT.find(u=>u.id===d.upw);if(!await chiedi(`Creo una password nuova per ${u.nome}? Quella di adesso smette di funzionare.`))return;const r=await gestione({azione:'reimposta',id:u.id});pwNuova=mostraPw(u.nome,u.username,r.password);UT=null;vai()}
   else if(d.ust){const u=UT.find(u=>u.id===d.ust);if(!await chiedi((u.attivo?'Disattivo ':'Riattivo ')+u.nome+'?'))return;await gestione({azione:'stato',id:u.id,attivo:!u.attivo});UT=null;disegna()}
   }catch(x){b.disabled=false;avviso(x)}});
+// dal PC: frecce per scorrere i clienti trovati, Invio per scegliere
+document.addEventListener('keydown',v=>{if(v.target.id!=='rq')return;
+  if(v.key==='ArrowDown'||v.key==='ArrowUp'){v.preventDefault();rmuovi(v.key==='ArrowDown'?1:-1)}
+  else if(v.key==='Enter'){v.preventDefault();const r=$$('#rc [data-rcod]')[ri];if(r)rprendi(r.dataset.rcod)}});
 let attesa;
 document.addEventListener('input',v=>{const t=v.target;
   if(t.dataset.nomen)pre.nomi[t.dataset.nomen]=t.value;
@@ -582,7 +600,6 @@ document.addEventListener('change',async v=>{const t=v.target;try{
   else if(t.id.startsWith('fl_')){const k=t.id.slice(3);FL[k]=t.value;if(k==='tipo')FL.art='';mostra=60;disegna()}
   else if(t.id==='cq')mats();
   else if(t.id==='rt'){fr.tipo=t.value;rcli();rdyn();rcon()}
-  else if(t.id==='rc'){fr.cod=t.value;rcli();rdyn();rcon()}
   else if(t.id==='anno')$$('#annol input').forEach(x=>x.checked=t.checked);
   else if(t.id==='fs'){fs=t.value;disegna()}else if(t.id==='ft'){ft=t.value;disegna()}else if(t.id==='fo'){fo=t.value;disegna()}
   else if(t.dataset.val!==undefined){const T=FF[pre.t].tolti,x=t.dataset.val,y=$('.scelte').scrollTop,k=$('#cercav')?.value||'';T[aperto]=t.checked?(T[aperto]||[]).filter(z=>z!==x):[...T[aperto]||[],x];disegna();if(k){$('#cercav').value=k;$('#cercav').dispatchEvent(new Event('input',{bubbles:true}))}$('.scelte').scrollTop=y}
