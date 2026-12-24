@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-24r',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-24s',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -90,7 +90,7 @@ let VRF={da:new Set(),es:new Map()};
 const EV={da:'Da verificare',ce:'C\'è ancora',non_ce:'Non c\'è più',chiuso:'Locale chiuso'},EVC={ce:'g',non_ce:'r',chiuso:'r'};
 const verifiche=v=>{VRF={da:new Set(v.da||[]),es:new Map((v.esiti||[]).map(([c,...x])=>[c,x]))}};
 const esitoV=c=>{const q=CODA.filter(x=>x.tipo==='verifica'&&x.p.cod===c.cod).at(-1);return q?[q.p.esito,q.p.nota,ME.nome,q.p.il]:VRF.es.get(c.cod)};
-const statoV=c=>!pezzi(c)?'':esitoV(c)?.[0]||(VRF.da.has(c.vero)?'da':'');
+const statoV=c=>ME.ruolo==='autista'||!pezzi(c)?'':esitoV(c)?.[0]||(VRF.da.has(c.vero)?'da':'');
 function vVerifica(c){const s=statoV(c),x=esitoV(c);if(!s)return '';
   if(x&&!verAp)return `<div class="avv ${EVC[x[0]]}"><b>${EV[x[0]]}</b>, verificato da ${e(x[2])} il ${dto(x[3])}${x[1]?`<br>${e(x[1])}`:''}${adm()&&x[0]!=='ce'?'<br><small>Quando il reso è registrato in Mexal, il cliente esce da solo da questo elenco.</small>':''}<div class="az"><button class="btn" data-verapri>Cambia esito</button></div></div>`;
   return `<div class="avv"><b>Banco da verificare</b><br>${x?'':'Dal 2025 non ci risultano acquisti, consegne o ritiri. '}Il banco è ancora qui?<input type="text" id="vnota" maxlength="300" placeholder="Nota (facoltativa)" aria-label="Nota" style="margin-top:8px"><div class="az"><button class="btn main" data-ver="ce">C'è ancora</button><button class="btn" data-ver="non_ce">Non c'è più</button><button class="btn" data-ver="chiuso">Locale chiuso</button></div></div>`}
@@ -161,7 +161,7 @@ function vFiltri(tutti){
   const tp=new Set(),mo=new Map();for(const c of tutti)for(const a of c.a){tp.add(a.tipo);if(!FL.tipo||a.tipo===FL.tipo)mo.set(a.art,a.d)}
   return `<div class="card filtri">${adm()&&ag.length>1?una('fl_ag','Agente','Tutti',ag.map(x=>[x,x]),FL.ag):''}${una('pv','Provincia','Tutte',uni(c=>c.prov).map(x=>[x,x]),pv)}${una('fl_loc','Località','Tutte',loc.map(x=>[x,x]),FL.loc)}
   ${una('fl_tipo','Tipo di attrezzatura','Tutti',Object.entries(D.tipi).filter(([k])=>tp.has(k)),FL.tipo)}${una('fl_art','Modello','Tutti',[...mo].sort((x,y)=>x[1].localeCompare(y[1])).map(([k,d])=>[k,d+' ('+k+')']),FL.art)}
-  ${una('fl_seg','Quantità','Tutte',[['pos','Solo chi ha attrezzatura'],...(adm()?[['neg','Solo negative (errori)']]:[])],FL.seg)}${una('fl_ver','Verifica','Tutti',[['da',EV.da],['ce',EV.ce],['non_ce','Non c\'è più o chiuso']],FL.ver)}</div>`}
+  ${una('fl_seg','Quantità','Tutte',[['pos','Solo chi ha attrezzatura'],...(adm()?[['neg','Solo negative (errori)']]:[])],FL.seg)}${ME.ruolo==='autista'?'':una('fl_ver','Verifica','Tutti',[['da',EV.da],['ce',EV.ce],['non_ce','Non c\'è più o chiuso']],FL.ver)}</div>`}
 function vCerca(){
   const k=norm(q).trim().split(/\s+/).filter(Boolean),tutti=[...D.cli.values()],l=tutti.filter(c=>(!pv||c.prov===pv)&&(!FL.ag||c.ag===FL.ag)&&(!FL.loc||c.loc===FL.loc)&&(!FL.ver||statoV(c)===FL.ver||FL.ver==='non_ce'&&statoV(c)==='chiuso')&&(!flA()||c.a.some(passaA))&&k.every(x=>c.k.includes(x)));
   const nv={};for(const c of tutti){const s=statoV(c);if(s)nv[s]=(nv[s]||0)+1}if(FL.ver)l.sort((x,y)=>x.loc.localeCompare(y.loc)||x.nome.localeCompare(y.nome));
