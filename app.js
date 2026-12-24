@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-24o',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-24p',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -150,7 +150,7 @@ function vFiltri(tutti){
   const una=(id,et,vuota,l,v)=>`<div><label for="${id}">${et}</label><select id="${id}"><option value="">${vuota}</option>${opz(l,v)}</select></div>`;
   const ag=uni(c=>c.ag),loc=[...new Set(tutti.filter(c=>!pv||c.prov===pv).map(c=>c.loc).filter(Boolean))].sort((x,y)=>x.localeCompare(y));
   const tp=new Set(),mo=new Map();for(const c of tutti)for(const a of c.a){tp.add(a.tipo);if(!FL.tipo||a.tipo===FL.tipo)mo.set(a.art,a.d)}
-  return `<div class="card filtri">${ME.ruolo!=='autista'&&ag.length>1?una('fl_ag','Agente','Tutti',ag.map(x=>[x,x]),FL.ag):''}${una('pv','Provincia','Tutte',uni(c=>c.prov).map(x=>[x,x]),pv)}${una('fl_loc','Località','Tutte',loc.map(x=>[x,x]),FL.loc)}
+  return `<div class="card filtri">${adm()&&ag.length>1?una('fl_ag','Agente','Tutti',ag.map(x=>[x,x]),FL.ag):''}${una('pv','Provincia','Tutte',uni(c=>c.prov).map(x=>[x,x]),pv)}${una('fl_loc','Località','Tutte',loc.map(x=>[x,x]),FL.loc)}
   ${una('fl_tipo','Tipo di attrezzatura','Tutti',Object.entries(D.tipi).filter(([k])=>tp.has(k)),FL.tipo)}${una('fl_art','Modello','Tutti',[...mo].sort((x,y)=>x[1].localeCompare(y[1])).map(([k,d])=>[k,d+' ('+k+')']),FL.art)}
   ${una('fl_seg','Quantità','Tutte',[['pos','Solo chi ha attrezzatura'],...(adm()?[['neg','Solo negative (errori)']]:[])],FL.seg)}</div>`}
 function vCerca(){
