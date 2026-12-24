@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-24t',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-24u',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -82,7 +82,7 @@ async function caricaVec(){
   if(vecOk)return;let l;
   try{l=await rpc('clienti_tutti');vecOk=true;tieni('vec',{uid:ME.id,l})}catch(_){const c=await prendi('vec');l=c?.uid===ME.id?c.l:[]}
   VTUT=new Set(l.map(x=>x[0]));VEC=new Map();for(const x of l)if(!cli(x[0]))VEC.set(x[0],nuovoCli(x));
-  if($('#rq'))rsel()}
+  if($('#rq')){rfil();rsel()}}
 const CAMPI='id,autista,autista_nome,fonte,cod,ragione,localita,indirizzo,articolo,descrizione,quantita,matricole,accessori,note,foto,firma_nome,mail_cliente,mail_il,fuori_elenco,ritirato_il,ricevuta_num,ricevuta_anno,stato,avviso,bolla,inserito_il,contabilizzato_il';
 const contatti=l=>{CON=new Map(l.map(([cod,...x])=>[cod,x.map(y=>y||'')]))};
 // banchi da verificare: clienti con un banco ma senza fatturato ne' bolle recenti. L'ultimo esito vale, anche se e' ancora sul telefono
@@ -311,13 +311,23 @@ const vRichN=()=>`<button class="btn" data-annulla>Annulla</button><div class="c
 // scelta del cliente: si scrive e i risultati escono subito sotto, senza una seconda ricerca
 function rcli(){if(fr.tipo==='nuovo')return $('#rcli').innerHTML='';const c=cliR(fr.cod);
   $('#rcli').innerHTML=c?`<div class="f"><span class="l">Cliente</span><div class="az" style="margin:0;align-items:center"><b>${e(c.nome)}</b>, ${e(c.div&&c.ind?c.ind:c.loc)} <button class="btn" type="button" data-cambia>Cambia</button></div></div>`
-   :`<div class="f"><label for="rq">Cliente</label><input type="search" id="rq" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rc" placeholder="Scrivi nome, codice o paese"><div id="rc"></div></div>`;if(!c){rsel();caricaVec()}}
+   :`<div class="f"><label for="rq">Cliente</label><input type="search" id="rq" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rc" placeholder="Scrivi nome, codice o paese"><div id="rfil"></div><div id="rc"></div></div>`;if(!c){rfil();rsel();caricaVec()}}
+// filtri del cliente nella richiesta, come in Clienti. Stanno in un riquadro loro: il campo di ricerca non si ricrea mai
+const RF0={ag:'',prov:'',loc:'',tipo:'',art:'',seg:''};let RF={...RF0},rfAp=false;
+const rtutti=()=>[...D.cli.values(),...[...VEC.values()].filter(c=>!cli(c.cod))];
+const rfa=c=>c.a.some(a=>resta(a)>0&&(RF.tipo||RF.art||a.tipo!=='accessorio')&&(!RF.tipo||a.tipo===RF.tipo)&&(!RF.art||a.art===RF.art));
+const rpassa=c=>(!RF.ag||c.ag===RF.ag)&&(!RF.prov||c.prov===RF.prov)&&(!RF.loc||c.loc===RF.loc)&&(!(RF.tipo||RF.art||RF.seg)||rfa(c));
+function rfil(){
+  const el=$('#rfil');if(!el)return;const n=Object.values(RF).filter(Boolean).length,t=rtutti(),uni=(l,f)=>Object.fromEntries([...new Set(l.map(f).filter(Boolean))].sort((x,y)=>x.localeCompare(y)).map(x=>[x,x])),una=(k,et,vuota,l)=>`<div><label for="rf_${k}">${et}</label><select id="rf_${k}">${opt({'':vuota,...l},RF[k])}</select></div>`;
+  let h='';if(rfAp){const tp=new Set(),mo=new Map();for(const c of t)for(const a of c.a)if(resta(a)>0){tp.add(a.tipo);if(!RF.tipo||a.tipo===RF.tipo)mo.set(a.art,a.d)}
+    h=`<div class="filtri" style="margin-bottom:10px">${adm()?una('ag','Agente','Tutti',uni(t,c=>c.ag)):''}${una('prov','Provincia','Tutte',uni(t,c=>c.prov))}${una('loc','Località','Tutte',uni(t.filter(c=>!RF.prov||c.prov===RF.prov),c=>c.loc))}${una('tipo','Tipo di attrezzatura','Tutti',Object.fromEntries(Object.entries(D.tipi).filter(([k])=>tp.has(k))))}<div><label for="rf_art">Modello</label><select id="rf_art"><option value="">Tutti</option>${[...mo].sort((x,y)=>x[1].localeCompare(y[1])).map(([k,d])=>`<option value="${e(k)}" ${k===RF.art?'selected':''}>${e(d)} (${e(k)})</option>`).join('')}</select></div>${una('seg','Clienti','Tutti',{pos:'Solo chi ha attrezzatura'})}</div>`}
+  el.innerHTML=`<div class="az"><button type="button" class="btn" data-rfil="apri" aria-expanded="${rfAp}">${rfAp?'Chiudi i filtri':'Filtri'}${n?` <span class="n">${n}</span>`:''}</button>${n?'<button type="button" class="btn" data-rfil="via">Togli i filtri</button>':''}</div>${h}`}
 function rsel(){
-  const q=norm($('#rq').value).trim(),k=q.split(/\s+/),tutti=[...D.cli.values(),...[...VEC.values()].filter(c=>!cli(c.cod))],el=$('#rc');ri=0;$('#rq').setAttribute('aria-expanded',String(!!q));
-  if(!q)return el.innerHTML=`<p class="nota">Cerca tra ${nr(tutti.length)} clienti.</p>`;
-  const l=tutti.filter(c=>{c.kr??=norm([c.nome,c.vero,c.loc,c.ind,c.tel].join(' '));return k.every(x=>c.kr.includes(x))}).map(c=>[norm(c.nome).startsWith(q)?0:1,c]).sort((a,b)=>a[0]-b[0]||a[1].nome.localeCompare(b[1].nome)).map(x=>x[1]);
-  el.innerHTML=l.length?`<div class="list ris" role="listbox" aria-label="Clienti trovati">${l.slice(0,100).map((c,i)=>`<button type="button" class="row${i?'':' su'}" role="option" aria-selected="${!i}" data-rcod="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${sotto(c)}${VEC.has(c.cod)?', oggi senza attrezzatura':''}</small></span></button>`).join('')}</div><p class="nota">${l.length>100?`Primi 100 di ${nr(l.length)}: scrivi ancora qualcosa per restringere.`:l.length===1?'1 cliente trovato':nr(l.length)+' clienti trovati'}</p>`
-   :'<p class="nota">Nessun cliente trovato. Se è nuovo, in "Cosa serve" scegli "Consegna a cliente nuovo".</p>'}
+  const q=norm($('#rq').value).trim(),k=q.split(/\s+/).filter(Boolean),fil=Object.values(RF).some(Boolean),tutti=rtutti().filter(rpassa),el=$('#rc');ri=0;$('#rq').setAttribute('aria-expanded',String(!!q||fil));
+  if(!q&&!fil)return el.innerHTML=`<p class="nota">Cerca tra ${nr(tutti.length)} clienti.</p>`;
+  const l=tutti.filter(c=>{c.kr??=norm([c.nome,c.vero,c.loc,c.ind,c.tel].join(' '));return k.every(x=>c.kr.includes(x))}).map(c=>[q&&norm(c.nome).startsWith(q)?0:1,c]).sort((a,b)=>a[0]-b[0]||a[1].nome.localeCompare(b[1].nome)).map(x=>x[1]);
+  el.innerHTML=l.length?`<div class="list ris" role="listbox" aria-label="Clienti trovati">${l.slice(0,100).map((c,i)=>`<button type="button" class="row${i?'':' su'}" role="option" aria-selected="${!i}" data-rcod="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${sotto(c)}${VEC.has(c.cod)?', oggi senza attrezzatura':''}</small></span></button>`).join('')}</div><p class="nota">${l.length>100?`Primi 100 di ${nr(l.length)}: scrivi qualcosa o usa i filtri per restringere.`:l.length===1?'1 cliente trovato':nr(l.length)+' clienti trovati'}</p>`
+   :`<p class="nota">Nessun cliente trovato${fil?' con questi filtri':''}. Se è nuovo, in "Cosa serve" scegli "Consegna a cliente nuovo".</p>`}
 function rmuovi(n){const r=$$('#rc [data-rcod]');if(!r.length)return;ri=Math.max(0,Math.min(r.length-1,ri+n));r.forEach((x,i)=>{x.classList.toggle('su',i===ri);x.setAttribute('aria-selected',String(i===ri))});r[ri].scrollIntoView({block:'nearest'})}
 const rprendi=c=>{fr.cod=c;rcli();rdyn();rcon()};
 async function rdyn(){
@@ -656,7 +666,8 @@ document.addEventListener('click',async v=>{
   else if(d.cl){verAp=false;cl=d.cl;conAp=false;vai()}
   else if('back'in d){cl=null;vai()}
   else if('annulla'in d){if(!await pulito())return;form=null;vai()}
-  else if(d.form){form=/^\d+$/.test(d.form)?+d.form:d.form;fc=cl?cli(cl):null;fa=typeof form==='number'?fc.a[form]:null;if(form==='rich')fr={tipo:'ritiro',cod:cl||''};vai()}
+  else if(d.form){form=/^\d+$/.test(d.form)?+d.form:d.form;fc=cl?cli(cl):null;fa=typeof form==='number'?fc.a[form]:null;if(form==='rich'){RF={...RF0};rfAp=false}if(form==='rich')fr={tipo:'ritiro',cod:cl||''};vai()}
+  else if(d.rfil){if(d.rfil==='apri')rfAp=!rfAp;else RF={...RF0};rfil();rsel()}
   else if('cambia'in d){fr.cod='';rcli();rdyn();rcon();$('#rq')?.focus()}
   else if(d.rcod)rprendi(d.rcod)
   else if(d.tfoto){foto.splice(+d.tfoto,1);mostraFoto()}
@@ -710,6 +721,7 @@ document.addEventListener('change',async v=>{const t=v.target;try{
   else if(['up','uv','ud','ua'].includes(t.id)){if(t.id==='up'){up=t.value;if(up==='date'&&!ud){ua=iso(new Date());ud=ua.slice(0,8)+'01'}}else if(t.id==='uv')uv=t.value;else if(t.value){if(t.id==='ud')ud=t.value;else ua=t.value}US=null;disegna()}
   else if(['aco','aag','apr'].includes(t.id)){if(t.id==='aco')aco=t.value;else if(t.id==='aag')aag=t.value;else apr=t.value;disegna()}
   else if(t.id==='pv'){pv=t.value;FL.loc='';mostra=60;disegna()}
+  else if(t.id.startsWith('rf_')){const k=t.id.slice(3);RF[k]=t.value;if(k==='prov')RF.loc='';if(k==='tipo')RF.art='';rfil();rsel()}
   else if(t.id.startsWith('vf_')){const k=t.id.slice(3);VF[k]=t.value;if(k==='prov')VF.loc='';mostra=60;disegna()}
   else if(t.id.startsWith('fl_')){const k=t.id.slice(3);FL[k]=t.value;if(k==='tipo')FL.art='';mostra=60;disegna()}
   else if(t.id==='cq')mats();
