@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-24x',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-24y',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -204,14 +204,15 @@ function vCliente(){
 async function storico(cod){cod=vero(cod);if(storichi[cod])return storichi[cod];return storichi[cod]=await rpc('storico_cliente',{p_cod:cod})}
 // righe dello storico raggruppate per anno
 const perAnno=l=>[...new Set(l.map(x=>x[0].slice(0,4)))].map((a,i)=>`<details ${i?'':'open'}><summary>${a}</summary><dl class="kv">${l.filter(x=>x[0].startsWith(a)).map(x=>`<dt>${dt(x[0]).slice(0,5)}</dt><dd>${bdg(x[1]==='R'?'Ritirato':'Consegnato',x[1]==='R'?'':'g')} ${x[5]} ${e(x[4])}<small style="display:block;color:var(--muted);font-weight:400">bolla ${e(x[2].split('/').slice(1).join('/'))}</small></dd>`).join('')}</dl></details>`).join('');
-// bolle dal 2017 ad aprile 2025: si leggono solo quando si preme il pulsante
-function vVecchie(rec){const el=$('#stov');if(!el)return;const x=vecchi[cl];
-  if(!x)return el.innerHTML='<button class="btn full" data-vecchie>Vedi le bolle dal 2017</button>';
-  el.innerHTML=`<div class="card"><h3>Bolle dal 2017 ad aprile 2025</h3>${!x.pronto?'<p class="nota">Le bolle vecchie non sono ancora state caricate.</p>':x.righe.length?perAnno(x.righe):`<p class="nota">Nessuna consegna e nessun ritiro in questo periodo.${!rec&&cli(cl).a.some(a=>resta(a)>0)?' Quello che risulta qui è arrivato prima del 2017.':''}</p>`}</div>`}
+// movimentazioni dal 2017 a oggi: le vecchie si leggono solo quando si preme il pulsante e si uniscono alle recenti
+const VEDIV='Vedi le movimentazioni precedenti<br>dal 2017 a oggi';
+function vSto(l){const x=vecchi[cl],r=x?.pronto?[...l,...x.righe.filter(y=>!l.some(z=>z[2]===y[2]))]:l,c=(t,h)=>`<div class="card"><h3>${t}</h3>${h}</div>`;
+  $('#sto').innerHTML=x?.pronto?c('Movimentazioni dal 2017 a oggi',r.length?perAnno(r):`<p class="nota">Nessuna consegna e nessun ritiro dal 2017.${cli(cl).a.some(a=>resta(a)>0)?' Quello che risulta qui è arrivato prima.':''}</p>`)
+   :(l.length?c('Storico consegne e ritiri',perAnno(l)):'')+(x?'<p class="nota">Le movimentazioni precedenti non sono ancora state caricate.</p>':`<button class="btn full" data-vecchie>${VEDIV}</button>`)}
 async function vStorico(){
   const cod=cl;let l;try{l=await storico(cod)}catch(x){if(cl===cod&&$('#sto'))$('#sto').innerHTML='<p class="nota">Lo storico si vede solo con la linea.</p>';return}
   if(cl!==cod||!$('#sto'))return;
-  $('#sto').innerHTML=(l.length?`<div class="card"><h3>Storico consegne e ritiri</h3>${perAnno(l)}</div>`:'')+'<div id="stov"></div>';vVecchie(l.length)}
+  vSto(l)}
 // attrezzatura rientrata negli ultimi 14 mesi e non riconsegnata: e' quella della stagione scorsa
 function annoScorso(l){const da=iso(new Date(Date.now()-425*864e5)),m=new Map();
   for(const x of [...l].reverse()){if(x[0]<da||x[6]==='accessorio')continue;const v=m.get(x[3])||{d:x[4],n:0};v.n=x[1]==='R'?v.n+x[5]:Math.max(0,v.n-x[5]);v.d=x[4];m.set(x[3],v)}
@@ -530,7 +531,7 @@ function vFile(){
   <p class="nota">Prima di caricarlo lo filtri come in Excel e decidi cosa entra.</p>${sc('generale','Scegli il file generale','main','.xlsm,.xlsx')}${sc('ferrero','Scegli il file Ferrero','','.xlsm,.xlsx')}
   ${D.agg.generale||D.agg.ferrero?`<div class="az">${D.agg.generale?'<button class="btn" data-riv="generale">Rivedi i filtri del generale</button>':''}${D.agg.ferrero?'<button class="btn" data-riv="ferrero">Rivedi i filtri Ferrero</button>':''}</div>`:''}</div>
   <div class="card"><h3>Stampa dei movimenti</h3><p class="nota">La stampa PDF "Scheda movimenti di magazzino", consegne o ritiri, di un giorno o di più anni. Le bolle più recenti del file aggiornano le quantità, quelle vecchie vanno solo nello storico. ${D.agg.generale?'':'<b>Carica prima il file generale.</b>'}</p>${sc('stampa','Scegli la stampa PDF','main','.pdf')}</div>
-  <div class="card"><h3>Bolle vecchie, dal 2017</h3><dl class="kv"><dt>Consegne</dt><dd>${VEN.c?nr(VEN.c)+' righe':'da caricare'}</dd><dt>Ritiri</dt><dd>${VEN.r?nr(VEN.r)+' righe':'da caricare'}</dd></dl><p class="nota">Le stampe degli anni passati, fino al 30/04/2025. Si vedono nella scheda del cliente solo premendo "Vedi le bolle dal 2017" e non cambiano le quantità.</p>${sc('vecchie','Scegli la stampa PDF','','.pdf')}</div>
+  <div class="card"><h3>Movimentazioni precedenti, dal 2017</h3><dl class="kv"><dt>Consegne</dt><dd>${VEN.c?nr(VEN.c)+' righe':'da caricare'}</dd><dt>Ritiri</dt><dd>${VEN.r?nr(VEN.r)+' righe':'da caricare'}</dd></dl><p class="nota">Le stampe degli anni passati, fino al 30/04/2025. Si vedono nella scheda del cliente solo premendo "Vedi le movimentazioni precedenti" e non cambiano le quantità.</p>${sc('vecchie','Scegli la stampa PDF','','.pdf')}</div>
   <div class="card"><h3>Anagrafica clienti</h3><dl class="kv"><dt>Clienti</dt><dd>${ANA.clienti?nr(ANA.clienti)+', caricati il '+dto(ANA.il):'già inseriti quelli movimentati nel 2025-26'}</dd></dl><p class="nota">Non serve caricare altro: in Nuova richiesta trovi già chi ha comodati e chi ha comprato nel 2025-26. Se un giorno vuoi tutti i clienti, carica qui l'Excel dell'anagrafica di Mexal: i fornitori restano fuori.</p>${sc('anagrafica','Scegli l\'anagrafica','','.xlsx,.xlsm,.xls')}</div>
   ${IMP.length?`<div class="sez">Ultimi file caricati</div><div class="list">${IMP.map(i=>`<div class="row"><span class="t"><b>${i.fonte==='ferrero'?'Ferrero':'Generale'}, dati del ${dt(i.estratto_il)}</b><small>${e(i.nome_file)}, ${nr(i.righe)} righe, caricato il ${dto(i.caricato_il)}</small></span></div>`).join('')}</div>`:''}`}
 
@@ -699,7 +700,7 @@ document.addEventListener('click',async v=>{
   else if(d.seg){if(d.seg==='annulla'&&!await chiedi('Annulli questo ritiro? Resta in Archivio come annullato e il banco torna al cliente.'))return;b.disabled=true;const s=await rpc('segna_ritiro',{p_id:d.id,p_azione:d.seg});await carica();ok={inserito:'Spostato in Archivio.',contabilizzato:'Archiviato e verificato.',da_inserire:'Rimesso in Da inserire.',annullato:'Ritiro annullato.'}[s];if(d.seg==='altro_ritiro')ok='Va bene, questo ritiro resta da inserire.';disegna()}
   else if(d.az){b.disabled=true;try{await rpc('azione_richiesta',{p_id:d.id,p_azione:d.az});ok={prendi:'È tua: gli altri vedono che ci vai tu.',lascia:'La richiesta è di nuovo libera.',fatta:'Segnata come fatta: l\'ufficio la chiude.'}[d.az];await carica();disegna()}catch(x){if(senzaRete(x))throw x;await carica();avviso(x)}}
   else if('con'in d){conAp=!conAp;disegna()}
-  else if('vecchie'in d){const c=cl;b.disabled=true;b.textContent='Cerco…';try{vecchi[c]=await rpc('storico_vecchio',{p_cod:vero(c)});if(cl===c)vVecchie((storichi[vero(c)]||[]).length)}catch(x){b.disabled=false;b.textContent='Vedi le bolle dal 2017';throw x}}
+  else if('vecchie'in d){const c=cl;b.disabled=true;b.textContent='Cerco…';try{vecchi[c]=await rpc('storico_vecchio',{p_cod:vero(c)});if(cl===c&&$('#sto'))vSto(storichi[vero(c)]||[])}catch(x){b.disabled=false;b.innerHTML=VEDIV;throw x}}
   else if('consalva'in d){b.disabled=true;await rpc('salva_contatto',{p:{cod:cl,referente:$('#rref').value,cellulare:$('#rcell').value,orari:$('#rorari').value,chiusura:chiusi('rchiu'),dove:$('#rdove').value}});conAp=false;await carica();ok='Salvato.';disegna()}
   else if(d.chiudi){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.chiudi,p_risposta:$('#ri'+d.chiudi).value});await carica();ok='Richiesta segnata come evasa.';disegna()}
   else if(d.riapri){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.riapri,p_riapri:true});await carica();ok='Richiesta riaperta.';fs='aperta';disegna()}
