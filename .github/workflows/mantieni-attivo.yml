@@ -1,0 +1,31 @@
+# Ogni tre giorni una richiesta ai database di comodati e F-gas, cosi' il piano gratuito non li mette in pausa.
+# Le chiavi qui sotto sono quelle pubbliche, gia' presenti nelle pagine. GitHub esegue questo file dal ramo predefinito del repository.
+name: Mantieni attivi i database
+on:
+  schedule:
+    - cron: "17 6 */3 * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  sveglia:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - portale: comodati
+            url: https://strpuvlrmjmasxtvppuj.supabase.co/rest/v1/rpc/sveglia
+            chiave: sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0
+            dati: '{}'
+          - portale: fgas
+            url: https://fityhydagtuhwfrojjoq.supabase.co/rest/v1/rpc/_num
+            chiave: sb_publishable_-N5LkjAnFlGc2MIeho_VeQ_UbbydReb
+            dati: '{"t":"1"}'
+    steps:
+      - name: Richiesta al database ${{ matrix.portale }}
+        run: |
+          code=$(curl -s --retry 3 --max-time 60 -o risposta.txt -w "%{http_code}" -X POST \
+            -H "apikey: ${{ matrix.chiave }}" -H "Content-Type: application/json" \
+            -d '${{ matrix.dati }}' "${{ matrix.url }}")
+          echo "Risposta: $code $(head -c 200 risposta.txt)"
+          test "$code" = "200"
