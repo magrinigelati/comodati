@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-24d',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-24e',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -69,7 +69,7 @@ async function carica(){
     const [el,ri,co,mi,rt]=await Promise.all([rpc('elenco_comodati'),rpc('elenco_richieste'),rpc('elenco_contatti'),
       ME.ruolo==='autista'?sel(sb.from('ritiri').select(CAMPI).eq('autista',ME.id).order('ritirato_il',{ascending:false}).limit(100)):[],
       adm()?sel(sb.from('ritiri').select(CAMPI).eq('stato','da_inserire').order('ritirato_il',{ascending:false}).limit(1000)):null]);
-    contatti(co);RIC=ri;MIEI=mi;RIT=rt;ARC=EVASE=ANOM=IMP=US=null;storichi={};OFF=false;letto=Date.now();monta(el);
+    contatti(co);RIC=ri;MIEI=mi;RIT=rt;ARC=EVASE=ANOM=IMP=US=UFF=null;storichi={};OFF=false;letto=Date.now();monta(el);
     tieni('elenco',{uid:ME.id,el,il:letto});tieni('rich',ri);tieni('con',co);tieni('miei',mi);
   }catch(x){
     const c=await prendi('elenco');OFF=true;
@@ -496,7 +496,16 @@ function vAnom(){
   +blocco('ana','Hanno attrezzatura ma non sono più nell\'anagrafica Mexal',fu.map(c=>`<button class="row" data-cl="${e(c.cod)}"><span class="q">${pezzi(c)}</span><span class="t"><b>${e(c.nome)}</b><small>${e(c.loc)}, cod. ${e(c.cod)}${c.ag?', '+e(c.ag):''}</small></span></button>`))
   +blocco('tel','Clienti con attrezzatura ma senza telefono',nt.map(c=>`<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${e(c.loc)}, ${e(c.ag)}</small></span></button>`))}
 let VIS=null;
-let VART=null,visAp='',visQ='';
+let VART=null,visAp='',visQ='',UFF=null,ufQ='',ufV='',ufN=40;
+// clienti seguiti dall'ufficio: gli autisti vedono solo quelli spuntati, i concessionari no
+const ufL=()=>{const k=norm(ufQ).trim().split(/\s+/).filter(Boolean);return UFF.filter(c=>(ufV===''||(ufV==='si')===c[6])&&k.every(x=>norm(c.slice(0,5).join(' ')).includes(x)))};
+function vUff(){
+  if(!UFF){rpc('elenco_ufficio').then(x=>{UFF=x;if(tab==='vis')disegna()}).catch(avviso);return ''}
+  const l=ufL(),si=UFF.filter(c=>c[6]).length;
+  return `<div class="card"><h3>Clienti dell'ufficio visti dagli autisti</h3><p class="nota">Sono i clienti con agente Magrini R. & Ceci G. o Magrini Raffaele. Gli autisti vedono solo quelli con la spunta: <b>${nr(si)} su ${nr(UFF.length)}</b>. I clienti nuovi partono senza spunta. Conad, Ce.Di. Marche, Maiora, Coal e Jumbo li vede già chi segue gli agenti che li servono: la spunta li mostra a tutti gli autisti.</p>
+  <input type="search" id="ufq" value="${e(ufQ)}" placeholder="Cerca nome, paese, provincia o agente" aria-label="Cerca un cliente dell'ufficio"><div class="f"><select id="ufv" aria-label="Quali clienti mostrare">${opt({'':'Tutti',si:'Solo quelli che gli autisti vedono',no:'Solo quelli nascosti'},ufV)}</select></div>
+  ${l.length?`<div class="list">${l.slice(0,ufN).map(c=>`<label class="row" style="cursor:pointer"><input type="checkbox" class="ck" data-uf="${e(c[0])}" ${c[6]?'checked':''}><span class="t"><b>${e(c[1])}</b><small>${e(c[2])}${c[3]?' ('+e(c[3])+')':''}, ${e(c[4])}</small></span>${bdg(c[5]+' pz')}</label>`).join('')}</div>`:vuoto('Nessun cliente trovato')}
+  ${l.length>ufN?`<button class="btn full" data-ufaltri>Mostra altri (${nr(l.length-ufN)})</button>`:''}</div>`}
 async function caricaVis(){
   const [t,n]=await Promise.all([sel(sb.from('tipi').select('*').order('ordine')),sel(sb.from('impostazioni').select('valore').eq('chiave','mostra_negativi').maybeSingle())]),l=[];
   for(let i=0;;i+=1000){const x=await sel(sb.from('articoli').select('codice,descrizione,tipo,visibile').order('codice').range(i,i+999));l.push(...x);if(x.length<1000)break}
@@ -511,15 +520,15 @@ function vVis(){
   const voce=t=>{const l=VART.filter(a=>(a.era||a.tipo)===t.tipo&&k.every(x=>norm(a.codice+' '+a.descrizione).includes(x))).sort((x,y)=>nn(y)-nn(x)||x.descrizione.localeCompare(y.descrizione)),ap=k.length?l.length>0:visAp===t.tipo;
     const tt=VART.filter(a=>a.tipo===t.tipo),si=tt.filter(vede).length,st=!tt.length?t.visibile:si===tt.length,mis=si>0&&si<tt.length;
     return `<div class="voce"><div class="vt"><label class="sp"><input type="checkbox" data-vis="${t.tipo}" ${st?'checked':''} ${mis?'data-mis':''}> <span>${e(t.nome)}${mis?`<small>${nr(si)} visibili su ${nr(tt.length)}</small>`:''}</span></label><button class="btn" data-voce="${t.tipo}" aria-expanded="${ap}" ${k.length?'disabled':''}>${k.length?nr(l.length)+(l.length===1?' trovato':' trovati'):ap?'Chiudi':'Vedi '+nr(l.length)+' modelli'}</button></div>${ap?`<div class="list">${l.map(riga).join('')}</div>`:''}</div>`};
-  return `<p class="nota">La spunta decide cosa vedono autisti e agenti: tu vedi sempre tutto. La spunta della voce vale per tutti i suoi modelli; con "Vedi modelli" la metti o la togli uno per uno. Se un modello è nel posto sbagliato, lo sposti con la tendina.</p><div class="card"><h3>Attrezzature visibili</h3><input type="search" id="visq" value="${e(visQ)}" placeholder="Cerca un modello o un codice" aria-label="Cerca un modello">${VIS.t.map(voce).join('')}<p class="nota">L'autista trova comunque tutti gli accessori del cliente nella scheda di ritiro.</p></div><div class="card"><h3>Errori di Mexal</h3><label class="sp"><input type="checkbox" id="neg" ${VIS.n?'checked':''}> Mostra anche le quantità negative</label></div>`}
+  return `<p class="nota">La spunta decide cosa vedono autisti e agenti: tu vedi sempre tutto. La spunta della voce vale per tutti i suoi modelli; con "Vedi modelli" la metti o la togli uno per uno. Se un modello è nel posto sbagliato, lo sposti con la tendina.</p><div class="card"><h3>Attrezzature visibili</h3><input type="search" id="visq" value="${e(visQ)}" placeholder="Cerca un modello o un codice" aria-label="Cerca un modello">${VIS.t.map(voce).join('')}<p class="nota">L'autista trova comunque tutti gli accessori del cliente nella scheda di ritiro.</p></div>${vUff()}<div class="card"><h3>Errori di Mexal</h3><label class="sp"><input type="checkbox" id="neg" ${VIS.n?'checked':''}> Mostra anche le quantità negative</label></div>`}
 let fu=null,pwNuova='';
 const agenti=()=>[...new Set([...D.cli.values()].map(c=>c.ag).filter(Boolean))].sort();
 function vUt(){if(!UT){sel(sb.from('profili').select('*').order('nome')).then(x=>{UT=x;if(tab==='ut')disegna()}).catch(avviso);return '<p class="nota">Carico…</p>'}
-  const cam=u=>`<div class="f"><label for="uruolo">Ruolo</label><select id="uruolo">${opt(RUOLI,u.ruolo)}</select></div><div id="uag" ${u.ruolo==='agente'?'':'hidden'}><span class="l">Quali agenti di Mexal vede</span><div class="scelte" style="margin-bottom:10px">${agenti().map(a=>`<label class="sp"><input type="checkbox" data-uag="${e(a)}" ${u.agenti_mexal.includes(a)?'checked':''}><span>${e(a)}</span></label>`).join('')||'<p class="nota">Gli agenti compaiono dopo il primo file generale.</p>'}</div></div>`;
+  const cam=u=>`<div class="f"><label for="uruolo">Ruolo</label><select id="uruolo">${opt(RUOLI,u.ruolo)}</select></div><div id="uag" ${u.ruolo==='admin'?'hidden':''}><span class="l">Di quali agenti vede i clienti</span><p class="nota" id="uaut" ${u.ruolo==='autista'?'':'hidden'}>Puoi sceglierne più di uno, per esempio se sostituisce un collega. I clienti di Magrini e Ceci e di Raffaele spuntati in Visibilità li vedono già tutti gli autisti: qui non serve sceglierli.</p><div class="scelte" style="margin-bottom:10px">${agenti().map(a=>`<label class="sp"><input type="checkbox" data-uag="${e(a)}" ${u.agenti_mexal.includes(a)?'checked':''}><span>${e(a)}</span></label>`).join('')||'<p class="nota">Gli agenti compaiono dopo il primo file generale.</p>'}</div></div>`;
   if(fu)return `<button class="btn" data-ufine>Annulla</button><div class="card" style="margin-top:10px"><h3>${fu.id?e(fu.nome):'Nuovo utente'}</h3>${fu.id?`<p class="nota">Nome utente: ${e(fu.username)}</p>`:inp('unome','Nome e cognome')+inp('uuser','Nome utente, senza spazi (es. RossiMario)')}${cam(fu)}<p class="err" id="err" role="alert"></p><button class="btn main full" data-usalva>${fu.id?'Salva':'Crea l\'utente'}</button></div>`;
-  return `${pwNuova}<button class="btn main full" style="margin:0 0 10px" data-unuovo>Nuovo utente</button>`+UT.map(u=>`<div class="card"><div class="az" style="margin:0;justify-content:space-between"><h3>${e(u.nome)}</h3>${u.attivo?bdg(RUOLI[u.ruolo]):bdg('Disattivato','r')}</div><p class="nota">Nome utente: ${e(u.username)}${u.ruolo==='agente'?'<br>Vede: '+e(u.agenti_mexal.join(', ')||'nessun agente'):''}</p><div class="az"><button class="btn" data-umod="${u.id}">Modifica</button><button class="btn" data-upw="${u.id}">Nuova password</button>${u.id===ME.id?'':`<button class="btn" data-ust="${u.id}">${u.attivo?'Disattiva':'Riattiva'}</button>`}</div></div>`).join('')+`<div class="card"><h3>Backup dei dati</h3><p class="nota">Scarica uno zip con tutte le tabelle del portale e le foto dei ritiri. Non contiene password.</p><button class="btn" data-backup>Scarica backup dati</button><p class="nota" id="bk" role="status"></p></div>`}
+  return `${pwNuova}<button class="btn main full" style="margin:0 0 10px" data-unuovo>Nuovo utente</button>`+UT.map(u=>`<div class="card"><div class="az" style="margin:0;justify-content:space-between"><h3>${e(u.nome)}</h3>${u.attivo?bdg(RUOLI[u.ruolo]):bdg('Disattivato','r')}</div><p class="nota">Nome utente: ${e(u.username)}${u.ruolo==='admin'?'':'<br>Vede i clienti di: '+e([...u.agenti_mexal,...u.ruolo==='autista'?['clienti dell\'ufficio spuntati in Visibilità']:[]].join(', ')||'nessun agente')}</p><div class="az"><button class="btn" data-umod="${u.id}">Modifica</button><button class="btn" data-upw="${u.id}">Nuova password</button>${u.id===ME.id?'':`<button class="btn" data-ust="${u.id}">${u.attivo?'Disattiva':'Riattiva'}</button>`}</div></div>`).join('')+`<div class="card"><h3>Backup dei dati</h3><p class="nota">Scarica uno zip con tutte le tabelle del portale e le foto dei ritiri. Non contiene password.</p><button class="btn" data-backup>Scarica backup dati</button><p class="nota" id="bk" role="status"></p></div>`}
 /* backup dei dati (solo admin): tabelle in CSV e JSON, foto e firme dei ritiri */
-const BK={profili:'id',clienti_nuovi:'cod',anagrafica:'cod',contatti:'cod',tipi:'tipo',impostazioni:'chiave',articoli:'codice',agenti:'codice',importazioni:'id',comodati:'id',movimenti:'id',ritiri:'id',richieste:'id'};
+const BK={profili:'id',clienti_nuovi:'cod',anagrafica:'cod',clienti_autisti:'cod',clienti_agenti:'cod',agenti_corretti:'cod',contatti:'cod',tipi:'tipo',impostazioni:'chiave',articoli:'codice',agenti:'codice',importazioni:'id',comodati:'id',movimenti:'id',ritiri:'id',richieste:'id'};
 function csv(rr){if(!rr.length)return '';const k=Object.keys(rr[0]),c=v=>{const t=v==null?'':typeof v==='object'?JSON.stringify(v):String(v);return /[";\n\r]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t};return '\ufeff'+[k.join(';'),...rr.map(r=>k.map(x=>c(r[x])).join(';'))].join('\r\n')}
 async function fileRitiri(c=''){let out=[];for(let da=0;;da+=1000){const l=await sel(sb.storage.from('ritiri').list(c,{limit:1000,offset:da}));for(const f of l){const p=c?c+'/'+f.name:f.name;if(f.id==null)out=out.concat(await fileRitiri(p));else if(!f.name.startsWith('.'))out.push(p)}if(l.length<1000)return out}}
 async function backup(dì){
@@ -540,7 +549,7 @@ Nome utente: ${u}
 Password provvisoria: ${p}
 
 Al primo accesso ti chiede di sceglierne una tua. Il link puoi tenerlo sul telefono con "Aggiungi a schermata Home".`)}</textarea><button class="btn main" data-copiapw>Copia il messaggio</button><br><small>Copialo adesso: poi la password non si vede più.</small></div>`;
-async function salvaUt(b){const er=m=>$('#err').textContent=m,ruolo=$('#uruolo').value,ag=ruolo==='agente'?$$('[data-uag]:checked').map(x=>x.dataset.uag):[];if(ruolo==='agente'&&!ag.length)return er('Scegli almeno un agente.');b.disabled=true;
+async function salvaUt(b){const er=m=>$('#err').textContent=m,ruolo=$('#uruolo').value,ag=ruolo!=='admin'?$$('[data-uag]:checked').map(x=>x.dataset.uag):[];if(ruolo==='agente'&&!ag.length)return er('Scegli almeno un agente.');b.disabled=true;
   try{if(fu.id)await gestione({azione:'modifica',id:fu.id,ruolo,agenti_mexal:ag});else{const nome=$('#unome').value.trim(),username=$('#uuser').value.trim();if(!nome)throw Error('Scrivi nome e cognome.');const r=await gestione({azione:'crea',nome,username,ruolo,agenti_mexal:ag});pwNuova=mostraPw(nome,username,r.password)}UT=fu=null;vai()}catch(x){b.disabled=false;er(x.message)}}
 
 /* ---------- disegno ed eventi ---------- */
@@ -585,6 +594,7 @@ document.addEventListener('click',async v=>{
   else if(d.riapri){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.riapri,p_riapri:true});await carica();ok='Richiesta riaperta.';fs='aperta';disegna()}
   else if(d.riv)await rivedi(d.riv);
   else if('aniente'in d){aq=aco=aag=apr='';disegna()}
+  else if('ufaltri'in d){ufN+=100;disegna()}
   else if(d.voce){visAp=visAp===d.voce?'':d.voce;for(const a of VART)delete a.era;disegna()}
   else if(d.fl){if(d.fl==='apri')flAp=!flAp;else{FL={...FL0};pv=q=''}mostra=60;disegna()}
   else if('lascia'in d){pre=null;vai()}
@@ -611,7 +621,7 @@ document.addEventListener('input',v=>{const t=v.target;
   if(t.id==='pdata')pre.data=t.value;
   if(t.id==='rq')rsel();
   if(t.id==='cercav'){const k=norm(t.value);$$('.scelte [data-t]').forEach(x=>x.hidden=!x.dataset.t.includes(k))}
-  if(['q','cercap','qa','visq','uq','aq'].includes(t.id)){if(t.id==='q')q=t.value;else if(t.id==='aq')aq=t.value;else if(t.id==='uq')uq=t.value;else if(t.id==='visq'){visQ=t.value;for(const a of VART)delete a.era}else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(()=>{const p=$('#'+t.id)?.selectionStart;disegna();const n=$('#'+t.id);if(n){n.focus();n.setSelectionRange(p,p)}},180)}});
+  if(['q','cercap','qa','visq','uq','aq','ufq'].includes(t.id)){if(t.id==='ufq'){ufQ=t.value;ufN=40}else if(t.id==='q')q=t.value;else if(t.id==='aq')aq=t.value;else if(t.id==='uq')uq=t.value;else if(t.id==='visq'){visQ=t.value;for(const a of VART)delete a.era}else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(()=>{const p=$('#'+t.id)?.selectionStart;disegna();const n=$('#'+t.id);if(n){n.focus();n.setSelectionRange(p,p)}},180)}});
 document.addEventListener('change',async v=>{const t=v.target;try{
   if(t.dataset.file){const f=t.files[0];if(f)await apriFile(t.dataset.file,f)}
   else if(t.id==='sda'){if(t.value){taglia(t.value);localStorage.setItem('stampa_da',t.value);disegna()}}
@@ -627,11 +637,13 @@ document.addEventListener('change',async v=>{const t=v.target;try{
   else if(t.dataset.mano){const f=FF[pre.t],x=t.dataset.mano;f.mano=t.checked?f.mano.filter(z=>z!==x):[...f.mano,x];disegna()}
   else if(t.dataset.sposta){const a=VART.find(x=>x.codice===t.dataset.sposta),{error}=await sb.from('articoli').update({tipo:t.value}).eq('codice',a.codice);if(error){t.value=a.tipo;throw error}
     a.era=a.era||a.tipo;a.tipo=t.value;arts=null;for(const c of D.cli.values())for(const x of c.a)if(x.art===a.codice)x.tipo=a.tipo;disegna()}
+  else if(t.id==='ufv'){ufV=t.value;ufN=40;disegna()}
+  else if(t.dataset.uf){const c=UFF.find(x=>x[0]===t.dataset.uf);try{await rpc('vedi_clienti',{p_cods:[c[0]],p_vede:t.checked})}catch(er){t.checked=!t.checked;throw er}c[6]=t.checked;disegna()}
   else if(t.dataset.vm){const a=VART.find(x=>x.codice===t.dataset.vm),{error}=await sb.from('articoli').update({visibile:t.checked}).eq('codice',a.codice);if(error){t.checked=!t.checked;throw error}a.visibile=t.checked;disegna()}
   else if(t.dataset.vis){const k=t.dataset.vis,su=t.checked;if('mis' in t.dataset&&!await chiedi('Metto la spunta a tutti i modelli di questa voce? Le scelte fatte uno per uno si perdono.'))return disegna();
     try{await rpc('vedi_voce',{p_tipo:k,p_visibile:su})}catch(er){disegna();throw er}VIS.t.find(x=>x.tipo===k).visibile=su;for(const a of VART)if(a.tipo===k)a.visibile=null;disegna()}
   else if(t.id==='neg'){const {error}=await sb.from('impostazioni').update({valore:t.checked}).eq('chiave','mostra_negativi');VIS=null;if(error)throw error}
-  else if(t.id==='uruolo')$('#uag').hidden=t.value!=='agente';
+  else if(t.id==='uruolo'){$('#uag').hidden=t.value==='admin';$('#uaut').hidden=t.value!=='autista'}
   else if(t.id==='ffoto'){for(const f of [...t.files].slice(0,6-foto.length))foto.push(await riduci(f).catch(()=>{$('#err').textContent='Foto non leggibile, riprova.'}));foto=foto.filter(Boolean);t.value='';mostraFoto()}
   }catch(x){avviso(x)}});
 /* installa come app */
