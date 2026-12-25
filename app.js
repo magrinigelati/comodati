@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-25b',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-25c',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -91,7 +91,14 @@ const EV={da:'Da verificare',ce:'C\'è ancora',non_ce:'Non c\'è più',chiuso:'L
 const verifiche=v=>{VRF={da:new Set(v.da||[]),es:new Map((v.esiti||[]).map(([c,...x])=>[c,x]))}};
 const esitoV=c=>{const q=CODA.filter(x=>x.tipo==='verifica'&&x.p.cod===c.cod).at(-1);return q?[q.p.esito,q.p.nota,ME.nome,q.p.il]:VRF.es.get(c.cod)};
 const statoV=c=>ME.ruolo==='autista'||!pezzi(c)?'':esitoV(c)?.[0]||(VRF.da.has(c.vero)?'da':'');
+// segnalazioni per l'ufficio: in cima i banchi non trovati e le note mai aperte; "nuova" finche' non si apre il cliente
+let segAp=false,LETTE=JSON.parse(localStorage.getItem('ver_viste')||'{}');
+const nuovaV=c=>{const x=esitoV(c);return !!x&&adm()&&LETTE[c.cod]!==x[3]};
+const segnala=c=>{const s=statoV(c),x=esitoV(c);return !!s&&!!x&&(s!=='ce'||!!x[1]&&nuovaV(c))};
+const segnalati=()=>adm()?[...VRF.es.keys()].map(cli).filter(c=>c&&segnala(c)):[];
+const recenti=(x,y)=>nuovaV(y)-nuovaV(x)||String(esitoV(y)?.[3]).localeCompare(String(esitoV(x)?.[3]));
 function vVerifica(c){const s=statoV(c),x=esitoV(c);if(!s)return '';
+  if(x&&nuovaV(c)){LETTE[c.cod]=x[3];localStorage.setItem('ver_viste',JSON.stringify(LETTE))}
   if(x&&!verAp)return `<div class="avv ${EVC[x[0]]}"><b>${EV[x[0]]}</b>, verificato da ${e(x[2])} il ${dto(x[3])}${x[1]?`<br>${e(x[1])}`:''}${adm()&&x[0]!=='ce'?'<br><small>Quando il reso è registrato in Mexal, il cliente esce da solo da questo elenco.</small>':''}<div class="az"><button class="btn" data-verapri>Cambia esito</button></div></div>`;
   return `<div class="avv"><b>Banco da verificare</b><br>${x?'':'Dal 2025 non ci risultano acquisti, consegne o ritiri. '}Il banco è ancora qui?<input type="text" id="vnota" maxlength="300" placeholder="Nota (facoltativa)" aria-label="Nota" style="margin-top:8px"><div class="az"><button class="btn main" data-ver="ce">C'è ancora</button><button class="btn" data-ver="non_ce">Non c'è più</button><button class="btn" data-ver="chiuso">Locale chiuso</button></div></div>`}
 // gruppi grandi (Conad, Ce.Di. Marche...): ogni punto vendita e' un cliente a parte, con chiave codice#indirizzo|localita'
@@ -176,13 +183,15 @@ let vq='',vs='da',VF={ag:'',prov:'',loc:''};
 function vVer(){
   const k=norm(vq).trim().split(/\s+/).filter(Boolean),g=c=>{const s=statoV(c);return s==='chiuso'?'non_ce':s},tutti=[...D.cli.values()].filter(g),n=x=>tutti.filter(c=>g(c)===x).length,di=tutti.filter(c=>g(c)===vs);
   const uni=(l,f)=>Object.fromEntries([...new Set(l.map(f).filter(Boolean))].sort((x,y)=>x.localeCompare(y)).map(x=>[x,x])),una=(id,et,vuota,l,v)=>`<div><label for="${id}">${et}</label><select id="${id}">${opt({'':vuota,...l,...v?{[v]:v}:{}},v)}</select></div>`;
-  const l=di.filter(c=>(!VF.ag||c.ag===VF.ag)&&(!VF.prov||c.prov===VF.prov)&&(!VF.loc||c.loc===VF.loc)&&k.every(x=>c.k.includes(x))).sort((x,y)=>x.loc.localeCompare(y.loc)||x.nome.localeCompare(y.nome));
+  const fil=c=>(!VF.ag||c.ag===VF.ag)&&(!VF.prov||c.prov===VF.prov)&&(!VF.loc||c.loc===VF.loc)&&k.every(x=>c.k.includes(x)),l=di.filter(fil).sort((x,y)=>(adm()&&vs!=='da'?recenti(x,y):0)||x.loc.localeCompare(y.loc)||x.nome.localeCompare(y.nome)),su=vs==='da'?segnalati().sort(recenti):[];
+  const riga=c=>{const x=esitoV(c),nu=nuovaV(c);return `<button class="row${nu?' nuova':''}" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${sotto(c)}</small>${x?`<small>${nu?bdg('Nuova','o')+' ':''}${EV[x[0]]}, ${e(x[2])} ${dto(x[3])}</small>${x[1]?`<small class="nt">${e(x[1])}</small>`:''}`:''}</span>${bdg(pezzi(c)+' pz')}</button>`};
   return `<div class="kpi tre">${[['da','Da verificare'],['ce','C\'è ancora'],['non_ce','Non trovati']].map(([s,t])=>`<button data-vs="${s}" aria-pressed="${vs===s}"><b>${nr(n(s))}</b>${t}</button>`).join('')}</div>
+  ${su.length?`<div class="sez">Segnalazioni da controllare (${nr(su.length)})</div><div class="list">${su.slice(0,segAp?1e4:5).map(riga).join('')}</div>${su.length>5?`<button class="btn full" data-segap>${segAp?'Mostrane solo 5':'Vedi tutte'}</button>`:''}<div class="sez">Ancora da verificare</div>`:''}
   <p class="nota">${{da:'Hanno un banco, ma dal 2025 non ci risultano acquisti, consegne o ritiri. Apri il cliente e segna se il banco c\'è ancora.',ce:'Il banco è stato visto dal cliente.',non_ce:'Il banco non c\'è più o il locale è chiuso. Quando il reso è in Mexal, il cliente esce da solo da qui.'}[vs]}</p>
   <input type="search" id="vq" value="${e(vq)}" placeholder="Cliente, codice, paese o modello" aria-label="Cerca tra i banchi da verificare">
   <div class="card filtri" style="margin-top:10px">${adm()?una('vf_ag','Agente','Tutti',uni(di,c=>c.ag),VF.ag):''}${una('vf_prov','Provincia','Tutte',uni(di,c=>c.prov),VF.prov)}${una('vf_loc','Località','Tutte',uni(di.filter(c=>!VF.prov||c.prov===VF.prov),c=>c.loc),VF.loc)}</div>${vq||VF.ag||VF.prov||VF.loc?'<button class="btn" data-vniente>Togli i filtri</button>':''}
   <p class="nota"><b>${nr(l.length)} client${l.length===1?'e':'i'}, ${nr(l.reduce((t,c)=>t+pezzi(c),0))} pezzi</b> (accessori esclusi)</p>
-  ${l.length?`<div class="list">${l.slice(0,mostra).map(c=>{const x=esitoV(c);return `<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${sotto(c)}</small>${x?`<small>${EV[x[0]]}, ${e(x[2])} ${dto(x[3])}${x[1]?': '+e(x[1]):''}</small>`:''}</span>${bdg(pezzi(c)+' pz')}</button>`}).join('')}</div>`:vuoto(vs==='da'&&!di.length?'Nessun banco da verificare':'Nessun cliente trovato')}
+  ${l.length?`<div class="list">${l.slice(0,mostra).map(riga).join('')}</div>`:vuoto(vs==='da'&&!di.length?'Nessun banco da verificare':'Nessun cliente trovato')}
   ${l.length>mostra?'<button class="btn full" data-altri>Mostra altri</button>':''}`}
 // quando e' stata consegnata un'attrezzatura: si legge dalle bolle toccando la riga (non per i gruppi, le bolle non dicono il punto vendita)
 async function vecchio(cod){cod=vero(cod);return vecC[cod]??=await rpc('storico_vecchio',{p_cod:cod})}
@@ -328,7 +337,7 @@ const vRichN=()=>`<button class="btn" data-annulla>Annulla</button><div class="c
   <p class="nota">Arriva anche per mail all'ufficio.</p><p class="err" id="err" role="alert"></p><button class="btn main full" id="inviaS">Invia la richiesta</button></div>`;
 // scelta del cliente: si scrive e i risultati escono subito sotto, senza una seconda ricerca
 function rcli(){if(fr.tipo==='nuovo')return $('#rcli').innerHTML='';const c=cliR(fr.cod);
-  $('#rcli').innerHTML=c?`<div class="f"><span class="l">Cliente</span><div class="az" style="margin:0;align-items:center"><b>${e(c.nome)}</b>, ${e(c.div&&c.ind?c.ind:c.loc)} <button class="btn" type="button" data-cambia>Cambia</button></div></div>`
+  $('#rcli').innerHTML=c?`<div class="f"><span class="l">Cliente</span><div class="az" style="margin:0;align-items:center"><b>${e(c.nome.trim())},</b> ${e(c.div&&c.ind?c.ind:c.loc)} <button class="btn main" type="button" data-cambia>Cambia cliente</button></div></div>`
    :`<div class="f"><label for="rq">Cliente</label><input type="search" id="rq" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rc" placeholder="Scrivi nome, codice o paese"><div id="rfil"></div><div id="rc"></div></div>`;if(!c){rfil();rsel();caricaVec()}}
 // filtri del cliente nella richiesta, come in Clienti. Stanno in un riquadro loro: il campo di ricerca non si ricrea mai
 const RF0={ag:'',prov:'',loc:'',tipo:'',art:'',seg:''};let RF={...RF0},rfAp=false;
@@ -641,7 +650,7 @@ function metti(h){
   m.innerHTML=h}
 function disegna(){
   const y0=scrollY;
-  linea();const nn={rit:RIT?.length,rich:adm()?RIC.length:0,miei:CODA.length,ver:adm()?[...VRF.es.keys()].filter(k=>{const c=cli(k);return c&&/^(non_ce|chiuso)$/.test(statoV(c))}).length:0};
+  linea();const nn={rit:RIT?.length,rich:adm()?RIC.length:0,miei:CODA.length,ver:segnalati().length};
   $('#tabs').innerHTML=TAB[ME.ruolo].map(([k,t])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${t}${nn[k]?`<span class="n">${nn[k]}</span>`:''}</button>`).join('');
   const v=form==='rich'?vRichN:form!==null?vRitiro:cl?vCliente:VISTE[tab];
   metti((ok?`<div class="avv ${okT}" role="status">${ok}</div>`:'')+avvPosta()+v());ok='';okT='g';
@@ -690,6 +699,7 @@ document.addEventListener('click',async v=>{
   else if('altri'in d){mostra+=100;disegna()}
   else if(d.gr){tab='cerca';cl=null;q=d.gr;pv='';for(const k in FL)FL[k]='';mostra=60;vai()}
   else if(d.vs){vs=d.vs;mostra=60;vai()}
+  else if('segap'in d){segAp=!segAp;disegna()}
   else if('vniente'in d){vq='';VF={ag:'',prov:'',loc:''};mostra=60;disegna()}
   else if('verapri'in d){verAp=true;disegna()}
   else if(d.ver){b.disabled=true;const id=crypto.randomUUID(),s=await manda({id,tipo:'verifica',p:{id,cod:cl,esito:d.ver,nota:$('#vnota').value.trim(),il:new Date().toISOString()}});verAp=false;ok=s==='ok'?'Verifica salvata.':s==='linea'?'Salvata sul telefono: parte da sola quando torna la linea.':'Verifica non riuscita, riprova più tardi.';okT=s==='ok'?'g':'r';disegna()}
