@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-25f',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-25g',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -211,12 +211,15 @@ let vq='',vs='da',VF={ag:'',prov:'',loc:''},vfAp=false;
 let CERTI=null,cerAp=false;
 function vCerti(){
   if(!adm())return '';
-  if(!CERTI){CERTI=[];rpc('errori_certi').then(x=>{CERTI=x;if(tab==='ver'&&!cl)disegna()}).catch(()=>{CERTI=null})}
+  if(!CERTI){CERTI=[];rpc('errori_certi').then(x=>{CERTI=x.sort((a,b)=>/^conta/.test(a.cosa)-/^conta/.test(b.cosa));if(tab==='ver'&&!cl)disegna()}).catch(()=>{CERTI=null})}
   if(!CERTI.length)return '';
-  const nb=x=>e(x.bolla.split('/').slice(1).join('/'))+' del '+dt(x.data),mag=x=>x.da&&x.al?`va dal magazzino ${e(x.da)} al ${e(x.al)}`:'ha il magazzino sbagliato o mancante',pz=n=>n===1?'1 pezzo':nr(n)+' pezzi';
-  const testo=x=>x.cosa==='conta'?(x.nb===1?`Ritirato con la bolla ${nb(x)}, ma Mexal non l'ha scalato`:`Dalle bolle risultano ${x.q} ritirati, in Mexal ${x.resa}. Ultima bolla ${nb(x)}`)+(x.res>0?`: ne segna ancora ${x.res}.`:', le quantità non tornano.')+`${x.doppia?' Sembra contato come una consegna in più.':''}`
-    :x.cosa==='contac'?(x.nb===1?`Consegnato con la bolla ${nb(x)}, ma Mexal non l'ha contato.`:`Dalle bolle risultano ${x.q} consegnati, in Mexal ${x.resa}. Ultima bolla ${nb(x)}.`)
-    :x.cosa==='ritiro'?`Ritirato con la bolla ${nb(x)}, che ${mag(x)}: Mexal ne segna ancora ${x.res}.`:`Consegnato con la bolla ${nb(x)}, che ${mag(x)}: ${pz(x.q)} in meno sul cliente.`;
+  const nb=x=>`Bolla ${e(x.bolla.split('/').slice(1).join('/'))} del ${dt(x.data)}`,Q=x=>x.res>0?` Mexal segna ancora ${x.res===1?"1 pezzo":nr(x.res)+" pezzi"}.`:'';
+  // magazzino scritto per esteso: quello della bolla e quello giusto (Ferrero 24 e 25)
+  const giusto=(x,R)=>{const f=[x.da,x.al].some(m=>m==='24'||m==='25'),l=f?[24,25]:[1,3];return R?`dal ${l[1]} al ${l[0]}`:`dal ${l[0]} al ${l[1]}`};
+  const mag=(x,R)=>`<b class="er">${x.da&&x.al?'Magazzino sbagliato':'Magazzino mancante'}</b>${nb(x)}: ${R?'il ritiro':'la consegna'} ${x.da&&x.al?`è dal ${e(x.da)} al ${e(x.al)}`:x.da?`parte dal ${e(x.da)} ma non c'è il magazzino di arrivo`:'non ha nessun magazzino'}, deve essere ${giusto(x,R)}.`;
+  const testo=x=>x.cosa==='ritiro'?mag(x,1)+Q(x):x.cosa==='consegna'?mag(x)+` Al cliente ${x.q===1?'manca 1 pezzo':`mancano ${nr(x.q)} pezzi`}.`
+    :x.cosa==='conta'?`<b class="er">Ritiro non scalato</b>${nb(x)}: il magazzino è giusto${x.da&&x.al?` (dal ${e(x.da)} al ${e(x.al)})`:''}, ma ${x.nb===1?'Mexal non ha tolto il pezzo':`nelle bolle i ritirati sono ${x.q} e in Mexal ${x.resa}`}.${x.doppia?' Risulta invece una consegna in più.':''}${Q(x)}`
+    :`<b class="er">Consegna non contata</b>${nb(x)}: il magazzino è giusto${x.da&&x.al?` (dal ${e(x.da)} al ${e(x.al)})`:''}, ma ${x.nb===1?'Mexal non ha aggiunto il pezzo':`nelle bolle i consegnati sono ${x.q} e in Mexal ${x.resa}`}.`;
   const riga=x=>{const l=[...D.cli.values()].filter(c=>c.vero===x.cod),h=l.length>1?l.filter(c=>c.a.some(a=>a.art===x.art&&a.q>0)):l,c=!/^cons|contac/.test(x.cosa)||l.length===1?h.length===1?h[0]:null:null,t=`<span class="t"><b>${e(c?.nome||x.nome||'Cliente')}</b><small>${c?sotto(c):'cod. '+e(x.cod)+(h.length>1?', punto vendita da capire':'')}</small><small class="nt"><b>${e(x.d)}</b></small><small>${testo(x)}</small></span>`;return c?`<button class="row" data-cl="${e(c.cod)}">${t}</button>`:`<div class="row">${t}</div>`};
   return `<div class="sez">Errori certi, da correggere in Mexal (${nr(CERTI.length)})</div><div class="list">${CERTI.slice(0,cerAp?1e4:3).map(riga).join('')}</div>${CERTI.length>3?`<button class="btn full" data-cerap>${cerAp?'Mostrane solo 3':'Vedi tutti'}</button>`:''}`}
 function vVer(){
@@ -487,8 +490,8 @@ function rigaStampa(items){
   const m=t.trimEnd().match(RXM);if(!m)return null;
   let testa=m[1].trimEnd(),art,d;
   if(cod.length<=12&&taglio<=testa.length){art=cod;d=testa.slice(taglio).trim()}else{art=testa.slice(0,12).trim();d=testa.slice(12).trim()}
-  const z=m[10].match(/E\s+(?:\S*,\S*\s+)+(\d+)\s+(\d+)/);
-  return [m[7],+m[8],`20${m[6]}-${m[5]}-${m[4]}`,m[2],art,d||art,m[9].split('*').reduce((t,v)=>t*Number(v.replace(/\./g,'').replace(',','.')),1),z?z[1]:'',z?z[2]:'',m[3]||'',false]}
+  const z=m[10].match(/E\s.*?\d,\d+\s+(\d+)(?![\d,.+\/])(?:\s+(\d+)(?![\d,.+\/]))?/);
+  return [m[7],+m[8],`20${m[6]}-${m[5]}-${m[4]}`,m[2],art,d||art,m[9].split('*').reduce((t,v)=>t*Number(v.replace(/\./g,'').replace(',','.')),1),z?z[1]:'',z?.[2]||'',m[3]||'',false]}
 async function leggiStampa(f){
   await script(PDFJS+'pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';
   const d=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise,out=[],strane=[];let titolo=false;
