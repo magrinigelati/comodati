@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-25d',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-25e',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -206,18 +206,18 @@ function vCerca(){
   ${l.length>mostra?'<button class="btn full" data-altri>Mostra altri</button>':''}
   ${ME.ruolo==='autista'?'<button class="btn full" data-form="fuori">Ritiro presso un cliente non in elenco</button>':''}`}
 // menu "Da verificare": agenti, padroncini e ufficio. In Clienti non se ne vede traccia
-let vq='',vs='da',VF={ag:'',prov:'',loc:''};
+let vq='',vs='da',VF={ag:'',prov:'',loc:''},vfAp=false;
 function vVer(){
   caricaInd();
   const k=norm(vq).trim().split(/\s+/).filter(Boolean),g=c=>{const s=statoV(c);return s==='chiuso'?'non_ce':s},tutti=[...D.cli.values()].filter(g),n=x=>tutti.filter(c=>g(c)===x).length,di=tutti.filter(c=>g(c)===vs);
   const uni=(l,f)=>Object.fromEntries([...new Set(l.map(f).filter(Boolean))].sort((x,y)=>x.localeCompare(y)).map(x=>[x,x])),una=(id,et,vuota,l,v)=>`<div><label for="${id}">${et}</label><select id="${id}">${opt({'':vuota,...l,...v?{[v]:v}:{}},v)}</select></div>`;
-  const fil=c=>(!VF.ag||c.ag===VF.ag)&&(!VF.prov||c.prov===VF.prov)&&(!VF.loc||c.loc===VF.loc)&&k.every(x=>c.k.includes(x)),ni=di.filter(c=>ipoDi(c).length).length,l=di.filter(c=>fil(c)&&(!solIpo||!ni||ipoDi(c).length)).sort((x,y)=>(solIpo&&ni?ipoDi(y)[0][0]-ipoDi(x)[0][0]||ipoDi(y).length-ipoDi(x).length:adm()&&vs!=='da'?recenti(x,y):0)||x.loc.localeCompare(y.loc)||x.nome.localeCompare(y.nome)),su=vs==='da'?segnalati().sort(recenti):[];
+  const fil=c=>(!VF.ag||c.ag===VF.ag)&&(!VF.prov||c.prov===VF.prov)&&(!VF.loc||c.loc===VF.loc)&&k.every(x=>c.k.includes(x)),ni=di.filter(c=>ipoDi(c).length).length,l=di.filter(c=>fil(c)&&(!solIpo||!ni||ipoDi(c).length)).sort((x,y)=>(solIpo&&ni?ipoDi(y)[0][0]-ipoDi(x)[0][0]||ipoDi(y).length-ipoDi(x).length:adm()&&vs!=='da'?recenti(x,y):0)||x.loc.localeCompare(y.loc)||x.nome.localeCompare(y.nome)),su=vs==='da'?segnalati().sort(recenti):[],nf=Object.values(VF).filter(Boolean).length;
   const riga=c=>{const x=esitoV(c),nu=nuovaV(c);return `<button class="row${nu?' nuova':''}" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${sotto(c)}</small>${x?`<small>${nu?bdg('Nuova','o')+' ':''}${EV[x[0]]}, ${e(x[2])} ${dto(x[3])}</small>${x[1]?`<small class="nt">${e(x[1])}</small>`:''}`:''}${ipoDi(c).length?`<small class="sug">${liv(ipoDi(c)[0][0])} ${ipoDi(c)[0][1]}</small>`:''}</span>${bdg(pezzi(c)+' pz')}</button>`};
   return `<div class="kpi tre">${[['da','Da verificare'],['ce','C\'è ancora'],['non_ce','Non trovati']].map(([s,t])=>`<button data-vs="${s}" aria-pressed="${vs===s}"><b>${nr(n(s))}</b>${t}</button>`).join('')}</div>
   ${su.length?`<div class="sez">Segnalazioni da controllare (${nr(su.length)})</div><div class="list">${su.slice(0,segAp?1e4:5).map(riga).join('')}</div>${su.length>5?`<button class="btn full" data-segap>${segAp?'Mostrane solo 5':'Vedi tutte'}</button>`:''}<div class="sez">Ancora da verificare</div>`:''}
   <p class="nota">${{da:'Hanno un banco, ma dal 2025 non ci risultano acquisti, consegne o ritiri. Apri il cliente e segna se il banco c\'è ancora.',ce:'Il banco è stato visto dal cliente.',non_ce:'Il banco non c\'è più o il locale è chiuso. Quando il reso è in Mexal, il cliente esce da solo da qui.'}[vs]}</p>
   <input type="search" id="vq" value="${e(vq)}" placeholder="Cliente, codice, paese o modello" aria-label="Cerca tra i banchi da verificare">
-  <div class="card filtri" style="margin-top:10px">${adm()?una('vf_ag','Agente','Tutti',uni(di,c=>c.ag),VF.ag):''}${una('vf_prov','Provincia','Tutte',uni(di,c=>c.prov),VF.prov)}${una('vf_loc','Località','Tutte',uni(di.filter(c=>!VF.prov||c.prov===VF.prov),c=>c.loc),VF.loc)}</div>${vq||VF.ag||VF.prov||VF.loc?'<button class="btn" data-vniente>Togli i filtri</button>':''}
+  <div class="az"><button class="btn" data-vfil aria-expanded="${vfAp}">${vfAp?'Chiudi i filtri':'Filtri'}${nf?` <span class="n">${nf}</span>`:''}</button>${nf||vq?'<button class="btn" data-vniente>Togli i filtri</button>':''}</div>${vfAp?`<div class="card filtri" style="margin-top:10px">${adm()?una('vf_ag','Agente','Tutti',uni(di,c=>c.ag),VF.ag):''}${una('vf_prov','Provincia','Tutte',uni(di,c=>c.prov),VF.prov)}${una('vf_loc','Località','Tutte',uni(di.filter(c=>!VF.prov||c.prov===VF.prov),c=>c.loc),VF.loc)}</div>`:''}
   ${ni?`<button class="btn${solIpo?' main':''}" data-solipo aria-pressed="${solIpo}">${solIpo?'Mostra tutti':`Solo con un suggerimento (${nr(ni)})`}</button>`:''}
   ${solIpo&&ni?`<p class="nota">Dal più sicuro al meno sicuro: ${[3,2,1].map(g=>nr(l.filter(c=>ipoDi(c)[0][0]===g).length)+' '+['','possibili','probabili','quasi sicuri'][g]).join(', ')}.</p>`:''}
   <p class="nota"><b>${nr(l.length)} client${l.length===1?'e':'i'}, ${nr(l.reduce((t,c)=>t+pezzi(c),0))} pezzi</b> (accessori esclusi)</p>
@@ -730,6 +730,7 @@ document.addEventListener('click',async v=>{
   else if(d.gr){tab='cerca';cl=null;q=d.gr;pv='';for(const k in FL)FL[k]='';mostra=60;vai()}
   else if(d.vs){vs=d.vs;mostra=60;vai()}
   else if('segap'in d){segAp=!segAp;disegna()}
+  else if('vfil'in d){vfAp=!vfAp;disegna()}
   else if('vniente'in d){vq='';VF={ag:'',prov:'',loc:''};mostra=60;disegna()}
   else if('verapri'in d){verAp=true;disegna()}
   else if(d.ver){b.disabled=true;const id=crypto.randomUUID(),s=await manda({id,tipo:'verifica',p:{id,cod:cl,esito:d.ver,nota:$('#vnota').value.trim(),il:new Date().toISOString()}});verAp=false;ok=s==='ok'?'Verifica salvata.':s==='linea'?'Salvata sul telefono: parte da sola quando torna la linea.':'Verifica non riuscita, riprova più tardi.';okT=s==='ok'?'g':'r';disegna()}
