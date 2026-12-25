@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-25c',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-25d',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -69,7 +69,7 @@ async function carica(){
     const [ve,el,ri,co,mi,rt]=await Promise.all([rpc('elenco_verifiche').catch(x=>{if(senzaRete(x))throw x;return{}}),rpc('elenco_comodati'),rpc('elenco_richieste'),rpc('elenco_contatti'),
       ME.ruolo==='autista'?sel(sb.from('ritiri').select(CAMPI).eq('autista',ME.id).order('ritirato_il',{ascending:false}).limit(100)):[],
       adm()?sel(sb.from('ritiri').select(CAMPI).eq('stato','da_inserire').order('ritirato_il',{ascending:false}).limit(1000)):null]);
-    contatti(co);verifiche(ve);tieni('ver',ve);RIC=ri;MIEI=mi;RIT=rt;ARC=EVASE=ANOM=IMP=US=UFF=null;storichi={};vecchi={};vecC={};OFF=false;letto=Date.now();monta(el);
+    contatti(co);verifiche(ve);tieni('ver',ve);RIC=ri;MIEI=mi;RIT=rt;ARC=EVASE=ANOM=IMP=US=UFF=null;storichi={};vecchi={};vecC={};IND=null;OFF=false;letto=Date.now();monta(el);
     tieni('elenco',{uid:ME.id,el,il:letto});tieni('rich',ri);tieni('con',co);tieni('miei',mi);
   }catch(x){
     const c=await prendi('elenco');OFF=true;
@@ -97,6 +97,29 @@ const nuovaV=c=>{const x=esitoV(c);return !!x&&adm()&&LETTE[c.cod]!==x[3]};
 const segnala=c=>{const s=statoV(c),x=esitoV(c);return !!s&&!!x&&(s!=='ce'||!!x[1]&&nuovaV(c))};
 const segnalati=()=>adm()?[...VRF.es.keys()].map(cli).filter(c=>c&&segnala(c)):[];
 const recenti=(x,y)=>nuovaV(y)-nuovaV(x)||String(esitoV(y)?.[3]).localeCompare(String(esitoV(x)?.[3]));
+// aiuto per l'ufficio: che errore puo' esserci. Solo con un indizio concreto (Alfonso: niente forzature), altrimenti niente; [titolo, perche', cosa controllare]
+function ipotesi(c,f){
+  const S=[],ban=c.a.filter(a=>a.tipo!=='accessorio'&&resta(a)>0),B=f.bolle.filter(x=>!x[7]&&x[6]!=='accessorio'),gg=(a,b)=>Math.abs(new Date(a)-new Date(b))/864e5,n=l=>[...new Set(l)].map(x=>`<b>${e(x)}</b>`).join(', '),
+    ult=art=>B.find(x=>x[3]===art&&x[1]==='C')?.[0]||'',bo=x=>x[2].split('/').slice(1).join('/'),t0=B[0]?.[0]||'';
+  for(const x of f.negativi){const a=ban.find(a=>a.tipo===x[3]);if(a)S.push(['Reso forse registrato con un altro codice',`In Mexal questo cliente ha ${x[2]} ${n([x[1]])} e risulta ancora ${n([a.d])}, che è dello stesso tipo.`,'Guarda se il reso andava sul codice '+e(a.art)+' invece che su '+e(x[0])+'.'])}
+  const par=d=>new Set(norm(d).split(/[^a-z0-9]+/).filter(w=>w.length>2&&!/^\d+$/.test(w)&&!/^(cof|csv|tbtp|epta|led|vetro|plus|neutro|cucina|cornetti|cons|conserv|conservatore|espos|esp|espositore|vetrina|armadio|forno|orzina|per|scorta|iarp|iar|isa|framec|mondial|ucinque|smeg|spm|bianco|nero|giallo|rosso|rossa|new|mod)$/.test(w))),
+    simili=(x,y)=>{const p=par(y);return [...par(x)].some(w=>p.has(w))},ritirati=[...new Set(B.filter(x=>x[1]==='R').map(x=>x[3]))].filter(k=>B.reduce((t,x)=>t+(x[3]===k?(x[1]==='R'?-x[5]:x[5]):0),0)<0&&!f.negativi.some(y=>y[0]===k));
+  for(const a of ban)for(const k of ritirati){const x=B.find(x=>x[3]===k&&x[1]==='R');if(k===a.art||x[6]!==a.tipo||x[0]<ult(a.art))continue;if(simili(x[4],a.d))S.push(['Forse ritirato con un codice simile',`Il ${dt(x[0])} risulta ritirato ${n([x[4]])}, che dal 2017 non è mai stato consegnato qui. Assomiglia a ${n([a.d])}, che risulta ancora presente.`,`Guarda se la bolla ${e(bo(x))} andava fatta sul codice ${e(a.art)} invece che su ${e(k)}.`])}
+  for(const x of f.bolle.filter(x=>x[7]&&ban.some(a=>a.art===x[3])))S.push(['Bolla con il magazzino sbagliato',`La bolla ${e(bo(x))} del ${dt(x[0])} (${n([x[4]])}) ha il magazzino sbagliato.`,'Correggi il magazzino della bolla in Mexal.']);
+  for(const [cod,nome,ind,tl,ug,u,comp] of f.altri){
+    const att=comp||u>='2025-01-01',dove=ind&&tl?'stesso indirizzo e stesso telefono':ind?'stesso indirizzo':'stesso telefono',vivo=(comp?'ha comprato nel 2025-26':'')+(u?`${comp?', ':''}ultima bolla del ${dt(u)}`:'');
+    if(ug)S.push(['Stesso cliente con due codici',`${n([nome])} c'è anche con il codice ${e(cod)}: ${dove}${vivo?', '+vivo:''}.`,`Guarda se il reso o il banco è finito sul codice ${e(cod)}.`]);
+    else if(att||ind&&u&&u>t0)S.push([ind?'Forse è cambiata la gestione':'Forse è lo stesso titolare',`Con lo ${dove} c'è ${n([nome])}, codice ${e(cod)}${vivo?': '+vivo:''}.`,'Il banco può essere rimasto lì, passato al nuovo cliente senza il giro in Mexal. Chiedi a loro.'])}
+  for(const a of ban){
+    const C=B.filter(x=>x[3]===a.art&&x[1]==='C');for(let i=0;i<C.length-1;i++)if(C[i][5]===C[i+1][5]&&C[i][2]!==C[i+1][2]&&gg(C[i][0],C[i+1][0])<=10&&!B.some(x=>x[3]===a.art&&x[1]==='R'&&x[0]>=C[i+1][0]&&x[0]<=C[i][0])){S.push(['Consegna forse registrata due volte',`${n([a.d])}: due bolle vicine, la ${e(bo(C[i+1]))} del ${dt(C[i+1][0])} e la ${e(bo(C[i]))} del ${dt(C[i][0])}.`,'Controlla se i banchi consegnati erano davvero due.']);break}
+    const d0=ult(a.art),z=B.find(x=>x[1]==='C'&&x[6]===a.tipo&&x[3]!==a.art&&x[0]>d0&&simili(x[4],a.d)&&!B.some(y=>y[1]==='R'&&y[6]===a.tipo&&gg(y[0],x[0])<=20));
+    if(z)S.push(['Forse sostituito senza registrare il ritiro',`Il ${dt(z[0])} è arrivato ${n([z[4]])}, dello stesso tipo, e in quei giorni non risulta nessun ritiro. ${n([a.d])} era già lì.`,`Chiedi se quel giorno è stato portato via il vecchio (bolla ${e(bo(z))}).`])}
+  if(B[0]?.[1]==='R'){const g=B.filter(x=>x[0]===t0&&x[1]==='R'),r=ban.filter(a=>ult(a.art)<t0&&!g.some(x=>x[3]===a.art));if(r.length&&r.length<=2&&new Set(g.map(x=>x[3])).size>1)S.push(['Ritiro forse registrato solo in parte',`Il ${dt(t0)} risulta ritirato ${n(g.map(x=>x[4]))}, ma non ${n(r.map(a=>a.d))}. Da allora nessun altro movimento.`,`Riguarda il foglio di quel ritiro (bolla ${e(bo(g[0]))}): forse manca una riga.`])}
+  const v=new Set();return S.filter(x=>{const k=x[0]+x[1];return !v.has(k)&&v.add(k)}).slice(0,4)}
+let IND=null,indN=false,solIpo=false,ipoAp=null;
+const ipoDi=c=>IND?.[c.vero]&&!c.div?IND[c.vero].s??=ipotesi(c,IND[c.vero]):[];
+async function caricaInd(){if(!adm()||IND||indN||OFF)return;indN=true;try{IND=await rpc('indizi');if(tab==='ver'&&form===null)disegna()}catch(_){}indN=false}
+const vIpo=c=>{const l=ipoDi(c);return !l.length?'':ipoAp===c.cod?`<div class="ipo"><b>${l.length>1?'Suggerimenti':'Suggerimento'}</b>${l.map(([t,p,q])=>`<div><b>${t}</b><p>${p}</p><p class="nota">${q}</p></div>`).join('')}<small>Sono ipotesi ricavate dalle bolle e da Mexal, non certezze.</small></div>`:'<button class="btn full" data-ipo>Suggerimento: cosa può essere successo</button>'};
 function vVerifica(c){const s=statoV(c),x=esitoV(c);if(!s)return '';
   if(x&&nuovaV(c)){LETTE[c.cod]=x[3];localStorage.setItem('ver_viste',JSON.stringify(LETTE))}
   if(x&&!verAp)return `<div class="avv ${EVC[x[0]]}"><b>${EV[x[0]]}</b>, verificato da ${e(x[2])} il ${dto(x[3])}${x[1]?`<br>${e(x[1])}`:''}${adm()&&x[0]!=='ce'?'<br><small>Quando il reso è registrato in Mexal, il cliente esce da solo da questo elenco.</small>':''}<div class="az"><button class="btn" data-verapri>Cambia esito</button></div></div>`;
@@ -181,15 +204,17 @@ function vCerca(){
 // menu "Da verificare": agenti, padroncini e ufficio. In Clienti non se ne vede traccia
 let vq='',vs='da',VF={ag:'',prov:'',loc:''};
 function vVer(){
+  caricaInd();
   const k=norm(vq).trim().split(/\s+/).filter(Boolean),g=c=>{const s=statoV(c);return s==='chiuso'?'non_ce':s},tutti=[...D.cli.values()].filter(g),n=x=>tutti.filter(c=>g(c)===x).length,di=tutti.filter(c=>g(c)===vs);
   const uni=(l,f)=>Object.fromEntries([...new Set(l.map(f).filter(Boolean))].sort((x,y)=>x.localeCompare(y)).map(x=>[x,x])),una=(id,et,vuota,l,v)=>`<div><label for="${id}">${et}</label><select id="${id}">${opt({'':vuota,...l,...v?{[v]:v}:{}},v)}</select></div>`;
-  const fil=c=>(!VF.ag||c.ag===VF.ag)&&(!VF.prov||c.prov===VF.prov)&&(!VF.loc||c.loc===VF.loc)&&k.every(x=>c.k.includes(x)),l=di.filter(fil).sort((x,y)=>(adm()&&vs!=='da'?recenti(x,y):0)||x.loc.localeCompare(y.loc)||x.nome.localeCompare(y.nome)),su=vs==='da'?segnalati().sort(recenti):[];
-  const riga=c=>{const x=esitoV(c),nu=nuovaV(c);return `<button class="row${nu?' nuova':''}" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${sotto(c)}</small>${x?`<small>${nu?bdg('Nuova','o')+' ':''}${EV[x[0]]}, ${e(x[2])} ${dto(x[3])}</small>${x[1]?`<small class="nt">${e(x[1])}</small>`:''}`:''}</span>${bdg(pezzi(c)+' pz')}</button>`};
+  const fil=c=>(!VF.ag||c.ag===VF.ag)&&(!VF.prov||c.prov===VF.prov)&&(!VF.loc||c.loc===VF.loc)&&k.every(x=>c.k.includes(x)),ni=di.filter(c=>ipoDi(c).length).length,l=di.filter(c=>fil(c)&&(!solIpo||!ni||ipoDi(c).length)).sort((x,y)=>(adm()&&vs!=='da'?recenti(x,y):0)||x.loc.localeCompare(y.loc)||x.nome.localeCompare(y.nome)),su=vs==='da'?segnalati().sort(recenti):[];
+  const riga=c=>{const x=esitoV(c),nu=nuovaV(c);return `<button class="row${nu?' nuova':''}" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${sotto(c)}</small>${x?`<small>${nu?bdg('Nuova','o')+' ':''}${EV[x[0]]}, ${e(x[2])} ${dto(x[3])}</small>${x[1]?`<small class="nt">${e(x[1])}</small>`:''}`:''}${ipoDi(c).length?`<small class="sug">${ipoDi(c)[0][0]}</small>`:''}</span>${bdg(pezzi(c)+' pz')}</button>`};
   return `<div class="kpi tre">${[['da','Da verificare'],['ce','C\'è ancora'],['non_ce','Non trovati']].map(([s,t])=>`<button data-vs="${s}" aria-pressed="${vs===s}"><b>${nr(n(s))}</b>${t}</button>`).join('')}</div>
   ${su.length?`<div class="sez">Segnalazioni da controllare (${nr(su.length)})</div><div class="list">${su.slice(0,segAp?1e4:5).map(riga).join('')}</div>${su.length>5?`<button class="btn full" data-segap>${segAp?'Mostrane solo 5':'Vedi tutte'}</button>`:''}<div class="sez">Ancora da verificare</div>`:''}
   <p class="nota">${{da:'Hanno un banco, ma dal 2025 non ci risultano acquisti, consegne o ritiri. Apri il cliente e segna se il banco c\'è ancora.',ce:'Il banco è stato visto dal cliente.',non_ce:'Il banco non c\'è più o il locale è chiuso. Quando il reso è in Mexal, il cliente esce da solo da qui.'}[vs]}</p>
   <input type="search" id="vq" value="${e(vq)}" placeholder="Cliente, codice, paese o modello" aria-label="Cerca tra i banchi da verificare">
   <div class="card filtri" style="margin-top:10px">${adm()?una('vf_ag','Agente','Tutti',uni(di,c=>c.ag),VF.ag):''}${una('vf_prov','Provincia','Tutte',uni(di,c=>c.prov),VF.prov)}${una('vf_loc','Località','Tutte',uni(di.filter(c=>!VF.prov||c.prov===VF.prov),c=>c.loc),VF.loc)}</div>${vq||VF.ag||VF.prov||VF.loc?'<button class="btn" data-vniente>Togli i filtri</button>':''}
+  ${ni?`<button class="btn${solIpo?' main':''}" data-solipo aria-pressed="${solIpo}">${solIpo?'Mostra tutti':`Solo con un suggerimento (${nr(ni)})`}</button>`:''}
   <p class="nota"><b>${nr(l.length)} client${l.length===1?'e':'i'}, ${nr(l.reduce((t,c)=>t+pezzi(c),0))} pezzi</b> (accessori esclusi)</p>
   ${l.length?`<div class="list">${l.slice(0,mostra).map(riga).join('')}</div>`:vuoto(vs==='da'&&!di.length?'Nessun banco da verificare':'Nessun cliente trovato')}
   ${l.length>mostra?'<button class="btn full" data-altri>Mostra altri</button>':''}`}
@@ -215,7 +240,7 @@ function vCliente(){
   ${k[4]?`<dt>Il banco è in</dt><dd><b>${e(k[4])}</b></dd>`:''}<dt>Telefono</dt><dd>${c.tel?`<a href="tel:${e(c.tel.replace(/[^\d+]/g,''))}">${e(c.tel)}</a>`:'manca in Mexal'}</dd><dt>Agente</dt><dd>${e(c.ag)}</dd>${k[1]||k[0]?`<dt>Cellulare</dt><dd>${k[1]?tel(k[1]):''} ${e(k[0])}</dd>`:''}${k[2]?`<dt>Orari</dt><dd>${e(k[2])}</dd>`:''}${k[3]?`<dt>Chiuso</dt><dd>${e(k[3])}${chiuso(k[3])?' '+bdg('Oggi chiuso','r'):''}</dd>`:''}</dl>${k[4]?portami(k[4]):portami(c.ind,c.loc,c.prov)}
   ${conAp?`${campiCon(k)}<div class="az"><button class="btn main" data-consalva>Salva</button><button class="btn" data-con>Annulla</button></div>`:`<button class="btn" data-con>${k.some(Boolean)?'Modifica':'Aggiungi'} orari, cellulare e luogo</button>`}</div>
   ${RIC.filter(x=>x.cod===c.cod).map(x=>`<div class="avv"><b>${RT[x.tipo]}</b>${x.attrezzature.length?': '+e(x.attrezzature.join(', ')):''}${x.per_il?', per il '+dt(x.per_il):''}${x.note?`<br>${e(x.note)}`:''}</div>`).join('')}
-  ${tab==='ver'?vVerifica(c):''}
+  ${tab==='ver'?vVerifica(c):''}${tab==='ver'&&adm()&&statoV(c)?`<div id="ipo">${vIpo(c)}</div>`:''}
   <div class="sez">Attrezzature in comodato</div>
   ${pri.length?`<div class="list">${pri.map(rigaAtt).join('')}</div>`:vuoto('Nessuna attrezzatura in comodato')}
   ${acc.length?`<details><summary>Accessori (${acc.length})</summary><div class="list">${acc.map(rigaAtt).join('')}</div></details>`:''}
@@ -703,7 +728,7 @@ document.addEventListener('click',async v=>{
   else if('vniente'in d){vq='';VF={ag:'',prov:'',loc:''};mostra=60;disegna()}
   else if('verapri'in d){verAp=true;disegna()}
   else if(d.ver){b.disabled=true;const id=crypto.randomUUID(),s=await manda({id,tipo:'verifica',p:{id,cod:cl,esito:d.ver,nota:$('#vnota').value.trim(),il:new Date().toISOString()}});verAp=false;ok=s==='ok'?'Verifica salvata.':s==='linea'?'Salvata sul telefono: parte da sola quando torna la linea.':'Verifica non riuscita, riprova più tardi.';okT=s==='ok'?'g':'r';disegna()}
-  else if(d.cl){verAp=false;cl=d.cl;conAp=false;attAp=null;vai()}
+  else if(d.cl){verAp=false;cl=d.cl;conAp=false;attAp=ipoAp=null;vai()}
   else if('back'in d){cl=null;vai()}
   else if('annulla'in d){if(!await pulito())return;form=null;vai()}
   else if(d.form){form=/^\d+$/.test(d.form)?+d.form:d.form;fc=cl?cli(cl):null;fa=typeof form==='number'?fc.a[form]:null;if(form==='rich'){RF={...RF0};rfAp=false}if(form==='rich')fr={tipo:'ritiro',cod:cl||''};vai()}
@@ -722,6 +747,8 @@ document.addEventListener('click',async v=>{
   else if(d.seg){if(d.seg==='annulla'&&!await chiedi('Annulli questo ritiro? Resta in Archivio come annullato e il banco torna al cliente.'))return;b.disabled=true;const s=await rpc('segna_ritiro',{p_id:d.id,p_azione:d.seg});await carica();ok={inserito:'Spostato in Archivio.',contabilizzato:'Archiviato e verificato.',da_inserire:'Rimesso in Da inserire.',annullato:'Ritiro annullato.'}[s];if(d.seg==='altro_ritiro')ok='Va bene, questo ritiro resta da inserire.';disegna()}
   else if(d.az){b.disabled=true;try{await rpc('azione_richiesta',{p_id:d.id,p_azione:d.az});ok={prendi:'È tua: gli altri vedono che ci vai tu.',lascia:'La richiesta è di nuovo libera.',fatta:'Segnata come fatta: l\'ufficio la chiude.'}[d.az];await carica();disegna()}catch(x){if(senzaRete(x))throw x;await carica();avviso(x)}}
   else if('con'in d){conAp=!conAp;disegna()}
+  else if('ipo'in d){ipoAp=cl;$('#ipo').innerHTML=vIpo(cli(cl))}
+  else if('solipo'in d){solIpo=!solIpo;mostra=60;disegna()}
   else if('vecchie'in d){const c=cl;b.disabled=true;b.textContent='Cerco…';try{vecchi[c]=await vecchio(c);if(cl===c&&$('#sto'))vSto(storichi[vero(c)]||[])}catch(x){b.disabled=false;b.innerHTML=VEDIV;throw x}}
   else if('consalva'in d){b.disabled=true;await rpc('salva_contatto',{p:{cod:cl,referente:$('#rref').value,cellulare:$('#rcell').value,orari:$('#rorari').value,chiusura:chiusi('rchiu'),dove:$('#rdove').value}});conAp=false;await carica();ok='Salvato.';disegna()}
   else if(d.chiudi){b.disabled=true;await rpc('evadi_richiesta',{p_id:d.chiudi,p_risposta:$('#ri'+d.chiudi).value});await carica();ok='Richiesta segnata come evasa.';disegna()}
