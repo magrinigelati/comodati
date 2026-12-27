@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-27g',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-27h',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -506,6 +506,26 @@ function azRich(x){if(x.locale||x.stato!=='aperta'||x.fatta_il||ME.ruolo==='agen
   const qui=x.presa_mia||!conBolla(x),rip=x.tipo==='riparazione';
   return (qui?`<div class="f"><label for="ri${x.id}">${rip?'Cosa hai fatto':'Nota'} (facoltativo)</label><input type="text" id="ri${x.id}" maxlength="300" autocomplete="off"${rip?' placeholder="Es. cambiato il termostato"':''}></div>`:'')
    +`<div class="az">${x.presa_mia?(x.cod&&cli(x.cod)&&['ritiro','sostituzione'].includes(x.tipo)?`<button class="btn main" data-cl="${e(x.cod)}">Vai al ritiro</button>`:''):b('prendi','La prendo io',conBolla(x)?'main':'')}${qui?b('fatta','Segna come '+FATTA[x.tipo].toLowerCase(),x.tipo==='ritiro'?'':'main'):''}${prep}${x.presa_mia?b('lascia','Non posso più'):''}</div>`}
+// foglio da stampare per chi va dal cliente (Alfonso, 27/12): tutte le attrezzature che ha, in evidenza quelle della richiesta, e quello che si sa del cliente
+const DAF={ritiro:'DA RITIRARE',sostituzione:'DA SOSTITUIRE',riparazione:'DA RIPARARE',anomalia:'DA CONTROLLARE'};
+function foglio(x){
+  const c=cliR(x.cod),k=CON.get(x.cod)||['','','','',''],qui=DAF[x.tipo],ha=(c?.a||[]).filter(a=>resta(a)>0),mia=a=>!!qui&&x.attrezzature.includes(a.d),pri=ha.filter(a=>a.tipo!=='accessorio'||mia(a)).sort((a,b)=>mia(b)-mia(a)),acc=ha.filter(a=>a.tipo==='accessorio'&&!mia(a)),fuori=x.attrezzature.filter(d=>!qui||!ha.some(a=>a.d===d)),dv=doveR(x);
+  const dl=l=>`<table class="fd">${l.filter(y=>y[1]).map(([a,b])=>`<tr><th>${a}</th><td>${b}</td></tr>`).join('')}</table>`,riga=(q,d,m,p='')=>`<tr${m?' class="si"':''}><td class="fq">${q}</td><td>${e(d)}${p?`<small>${p}</small>`:''}</td><td class="fs">${m||''}</td></tr>`;
+  const quando=x.stato==='evasa'||x.fatta_il?'':subitoR(x)?'IL PRIMA POSSIBILE':x.dal_il?'NON PRIMA DEL '+dt(x.dal_il):'';
+  return `<div class="ft"><img src="img/logo-carta.png" alt=""><div><b>MAGRINI R. &amp; CECI G. S.n.c.</b><br>Via Norvegia, 5 - 64026 Roseto degli Abruzzi (TE)<br>Tel. 085 8941066</div></div>
+  <h1>${e(RT[x.tipo])}</h1>${quando?`<p class="fw">${quando}</p>`:''}${x.telefonare?'<p class="fw">TELEFONARE PRIMA DI ANDARE</p>':''}
+  ${dl([['Cliente',`<b>${e(x.ragione)}</b>${x.cod&&!provv(x.cod)?', cod. '+e(vero(x.cod)):' (nuovo)'}`],[dv?'Luogo del banco':'Indirizzo',dv?`<b>${e(dv)}</b>`:e([x.indirizzo||c?.ind,x.localita].filter(Boolean).join(', '))+(x.prov?` (${e(x.prov)})`:'')],[x.tipo==='nuovo'?'Sede legale':'Indirizzo in Mexal',dv?e([x.indirizzo||c?.ind,x.localita].filter(Boolean).join(', '))+(x.prov?` (${e(x.prov)})`:''):''],['Telefono',e(x.telefono||c?.tel||'')],['Cellulare',e(x.cellulare||k[1])],['Con chi parlare',e(x.referente||k[0])],['Giorno di chiusura',e(x.chiusura||k[3])&&`<b>${e(x.chiusura||k[3])}</b>`],['Orari',e(x.orari||k[2])],['Agente',e(x.agente)],['Note',e(x.note||'').replace(/\n/g,'<br>')],['Nota ufficio',e(x.risposta||'')]])}
+  ${!qui&&fuori.length?`<h2>Da consegnare</h2><table class="fa">${fuori.map(d=>riga('',d,'DA CONSEGNARE')).join('')}</table>`:''}
+  ${x.sostituire_con?`<h2>Da portare al suo posto</h2><table class="fa">${riga('',x.sostituire_con,'DA CONSEGNARE')}</table>`:''}
+  <h2>Attrezzature che ha il cliente</h2>
+  ${pri.length||qui&&fuori.length?`<table class="fa"><tr><th class="fq">Pezzi</th><th>Attrezzatura</th><th></th></tr>${qui?fuori.map(d=>riga('',d,qui,'non è nell\'elenco del cliente')).join(''):''}${pri.map(a=>riga(nr(resta(a)),a.d,mia(a)?qui:'',[e(a.art),a.fonte==='ferrero'?'proprietà Ferrero':'',a.alt?'presso '+e(a.ind):'',mia(a)&&resta(a)>1&&x.tipo==='ritiro'?'quanti pezzi: ______':''].filter(Boolean).join(', '))).join('')}</table>`:'<p>Nessuna attrezzatura in elenco.</p>'}
+  ${acc.length?`<p class="fc"><b>Accessori:</b> ${acc.map(a=>`${nr(resta(a))} ${e(a.d)}`).join(', ')}</p>`:''}
+  <p class="fn">Richiesta di ${e(x.utente_nome)}${x.creata_il?' del '+dto(x.creata_il):''}. Stampato il ${dto(new Date().toISOString())}.</p>`}
+async function stampaRich(id){
+  const x=[...RIC,...(EVASE||[])].find(y=>y.id===id);if(!x)return;$('#stampa')?.remove();
+  const f=document.createElement('div');f.id='stampa';f.innerHTML=foglio(x);document.body.append(f);
+  try{await f.querySelector('img').decode()}catch(_){f.querySelector('img').remove()}
+  const t=document.title;document.title=`${RT[x.tipo]} - ${x.ragione}`;window.print();document.title=t}
 function vRich(){
   caricaNuovi();
   if(!EVASE&&!OFF)rpc('elenco_richieste',{p_evase:true}).then(x=>{EVASE=x;if(tab==='rich'&&form===null&&!cl)disegna()}).catch(avviso);
@@ -518,7 +538,7 @@ function vRich(){
   +(np||!poi.length?'':'<p class="nota">Per ora niente da fare subito.</p>')+(l.map((x,i)=>{const h=i>=np?(i===np?`Più avanti (${poi.length})`:g):fo==='agente'?x.agente||'Senza agente':fo==='zona'?'Provincia '+(zonaR(x)[0]||'?'):'',t=h&&h!==g?`<div class="sez">${e(h)}</div>`:'';g=h;return t+`<div class="card"><div class="az" style="margin:0;justify-content:space-between"><h3>${RT[x.tipo]}</h3>${x.locale?bdg(x.errore?'Non inviata':'In attesa di linea',x.errore?'r':'o'):bdgFase(x)}</div>${avvDal(x)}${x.telefonare&&x.stato==='aperta'&&!x.fatta_il?'<div class="avv"><b>Telefonare prima di andare.</b></div>':''}
   <dl class="kv"><dt>Cliente</dt><dd>${e(x.ragione)}${x.cod&&!provv(x.cod)?', cod. '+e(vero(x.cod)):' (nuovo)'}</dd>${x.tipo==='nuovo'&&doveR(x)?`<dt>Consegna</dt><dd>${mappa(doveR(x))}</dd><dt>Sede legale</dt><dd>${mappa(x.indirizzo,x.localita,x.prov)}</dd>`:`<dt>Dove</dt><dd>${mappa(x.indirizzo||x.locale&&cliR(x.cod)?.ind,x.localita,x.prov)}</dd>${doveR(x)?`<dt>Il banco è in</dt><dd><b>${e(doveR(x))}</b></dd>`:''}`}${x.telefono?`<dt>Telefono</dt><dd>${tel(x.telefono)}</dd>`:''}${x.cellulare||x.referente?`<dt>Cellulare</dt><dd>${x.cellulare?tel(x.cellulare):''}${x.referente?` ${e(x.referente)}`:''}</dd>`:''}${x.orari?`<dt>Orari</dt><dd>${e(x.orari)}</dd>`:''}${x.chiusura?`<dt>Chiuso</dt><dd>${e(x.chiusura)}${x.stato==='aperta'&&chiuso(x.chiusura)?' '+bdg('Oggi chiuso','r'):''}</dd>`:''}${x.attrezzature.length?`<dt>Cosa</dt><dd>${x.attrezzature.map(e).join('<br>')}${x.anno_scorso?'<br>'+bdg('Come l\'anno scorso'):''}</dd>`:''}${x.sostituire_con?`<dt>Con</dt><dd>${e(x.sostituire_con)}</dd>`:''}${x.per_il?`<dt>Per il</dt><dd>${dt(x.per_il)}</dd>`:''}${x.agente?`<dt>Agente</dt><dd>${e(x.agente)}</dd>`:''}<dt>Inviata da</dt><dd>${e(x.utente_nome)}${x.creata_il?', '+dto(x.creata_il):''}</dd>${!x.locale&&(adm()||x.utente_nome===ME.nome)&&(x.stato==='aperta'||x.mail_il)?`<dt>Mail</dt><dd>${posta(x,'richiesta',UFFICIO)}</dd>`:''}${x.note?`<dt>Note</dt><dd style="white-space:pre-line">${e(x.note)}</dd>`:''}${x.presa_nome?`<dt>In carico a</dt><dd>${e(x.presa_nome)}, ${dto(x.presa_il)}</dd>`:''}${x.preparata_il?`<dt>Preparata</dt><dd>${e(x.preparata_nome)}, ${dto(x.preparata_il)}</dd>`:''}${x.fatta_il?`<dt>${FATTA[x.tipo]}</dt><dd>${dto(x.fatta_il)}, ${e(x.fatta_nome||'')}${x.fatta_nota?', '+e(x.fatta_nota):''}</dd>`:''}${x.evasa_il?`<dt>${conBolla(x)?'Contabilizzata':'Chiusa'}</dt><dd>${dto(x.evasa_il)}${x.contab_bolle?.length?', bolla '+nBolle(x.contab_bolle):x.contab_da==='file'?', dal file comodati':x.contab_da==='mano'?', a mano':''}</dd>`:''}${x.risposta?`<dt>Nota ufficio</dt><dd>${e(x.risposta)}</dd>`:''}</dl>
   ${x.errore?`<div class="avv r">${e(x.errore)}</div>`:''}${x.scheda?.length?`<details><summary>Scheda cliente${x.scheda_num?' n. '+x.scheda_num:''}</summary><dl class="kv">${x.scheda.map(([a,b])=>`<dt>${e(a)}</dt><dd>${e(b)}</dd>`).join('')}</dl></details>`:''}
-  ${x.stato==='aperta'&&!x.fatta_il?portami(...doveR(x)?[doveR(x)]:[x.indirizzo,x.localita,x.prov]):''}${azRich(x)}${adm()&&(NUOVI||[]).some(n=>n[0]===x.cod)?`<button class="btn full" data-anag="${e(x.cod)}">Modifica anagrafica${provv(x.cod)?' e codice':''}</button>`:''}${azUff(x)}</div>`}).join('')||(fs==='evasa'&&!EVASE&&!OFF?'<p class="nota">Carico…</p>':vuoto('Nessuna richiesta')))}
+  ${x.stato==='aperta'&&!x.fatta_il?portami(...doveR(x)?[doveR(x)]:[x.indirizzo,x.localita,x.prov]):''}${x.locale?'':`<button class="btn full" style="margin-bottom:10px" data-stampa="${x.id}">Stampa il foglio</button>`}${azRich(x)}${adm()&&(NUOVI||[]).some(n=>n[0]===x.cod)?`<button class="btn full" data-anag="${e(x.cod)}">Modifica anagrafica${provv(x.cod)?' e codice':''}</button>`:''}${azUff(x)}</div>`}).join('')||(fs==='evasa'&&!EVASE&&!OFF?'<p class="nota">Carico…</p>':vuoto('Nessuna richiesta')))}
 
 /* ---------- uscite: cosa e' stato consegnato (o ritirato) in un giorno o in un periodo ---------- */
 let US=null,uq='',up='sett',ud='',ua='',uv='',uc=0;
@@ -851,6 +871,7 @@ document.addEventListener('click',async v=>{
   else if(d.rimail)await mail(d.tipo,d.rimail);
   else if('riprova'in d){b.disabled=true;const n=await svuotaCoda();await carica();ok=n?`${n} ${n===1?'invio partito':'invii partiti'}.`:'Non sono ancora partiti.';okT=n?'g':'r';disegna()}
   else if(d.pdf)await ricevutaPdf(b);
+  else if(d.stampa)await stampaRich(d.stampa);
   else if('rifirma'in d){rifirma=true;miaFirma()}
   else if(d.media)await media(d.media);
   else if(d.sub){sub=d.sub;mostra=60;disegna()}
