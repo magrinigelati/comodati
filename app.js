@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-27m',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-27n',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -126,7 +126,7 @@ async function caricaInd(){if(!adm()||IND||indN||OFF)return;indN=true;try{IND=aw
 const vIpo=c=>{const l=ipoDi(c);return !l.length?'':ipoAp===c.cod?`<div class="ipo"><b>${l.length>1?'Suggerimenti':'Suggerimento'}</b>${l.map(([g,t,p,q])=>`<div>${liv(g)} <b>${t}</b><p>${p}</p><p class="nota">${q}</p></div>`).join('')}<small>Sono ipotesi ricavate dalle bolle e da Mexal, non certezze.</small></div>`:'<button class="btn full" data-ipo>Suggerimento: cosa può essere successo</button>'};
 function vVerifica(c){const s=statoV(c),x=esitoV(c);if(!s)return '';
   if(x&&nuovaV(c)){LETTE[c.cod]=x[3];localStorage.setItem('ver_viste',JSON.stringify(LETTE))}
-  if(x&&!verAp)return `<div class="avv ${EVC[x[0]]}"><b>${EV[x[0]]}</b>, verificato da ${e(x[2])} il ${dto(x[3])}${x[1]?`<br>${e(x[1])}`:''}${adm()&&x[0]!=='ce'?'<br><small>Quando il reso è registrato in Mexal, il cliente esce da solo da questo elenco.</small>':''}<div class="az"><button class="btn" data-verapri>Cambia esito</button></div></div>`;
+  if(x&&!verAp)return `<div class="avv ${EVC[x[0]]}"><b>${EV[x[0]]}</b>, verificato da ${e(x[2])} il ${dto(x[3])}${x[1]?`<br>${e(x[1])}`:''}${adm()&&x[0]!=='ce'?'<br><small>Quando il reso è registrato in Mexal, il cliente esce da solo da questo elenco.</small>':''}<div class="az"><button class="btn" data-verapri>Cambia esito</button><button class="btn" data-verannulla>Rimetti in Da verificare</button></div></div>`;
   return `<div class="avv"><b>Banco da verificare</b><br>${x?'':'Dal 2025 non ci risultano acquisti, consegne o ritiri. '}Il banco è ancora qui?<input type="text" id="vnota" maxlength="300" placeholder="Nota (facoltativa)" aria-label="Nota" style="margin-top:8px"><div class="az"><button class="btn main" data-ver="ce">C'è ancora</button><button class="btn" data-ver="non_ce">Non c'è più</button><button class="btn" data-ver="chiuso">Locale chiuso</button></div></div>`}
 // gruppi grandi (Conad, Ce.Di. Marche...): ogni punto vendita e' un cliente a parte, con chiave codice#indirizzo|localita'
 let DIV=new Set();
@@ -885,6 +885,8 @@ document.addEventListener('click',async v=>{
   else if('cerap'in d){cerAp=!cerAp;disegna()}
   else if('vfil'in d){vfAp=!vfAp;disegna()}
   else if('vniente'in d){vq='';VF={ag:'',prov:'',loc:''};mostra=60;disegna()}
+  else if('verannulla'in d){if(!await chiedi('Annullo l\'esito e il cliente torna in Da verificare?','Sì, annulla','No'))return;b.disabled=true;
+    try{if(CODA.some(x=>x.tipo==='verifica'&&x.p.cod===cl))throw Error('L\'esito non è ancora partito dal telefono: riprova tra poco.');await rpc('annulla_verifica',{p_cod:cl});await carica();verAp=false;ok='Esito annullato: il cliente è di nuovo in Da verificare.';okT='g'}catch(x){ok=senzaRete(x)?'Serve la linea per annullare.':e(x.message);okT='r'}vai()}
   else if('verapri'in d){verAp=true;disegna()}
   else if(d.ver){b.disabled=true;const id=crypto.randomUUID(),s=await manda({id,tipo:'verifica',p:{id,cod:cl,esito:d.ver,nota:$('#vnota').value.trim(),il:new Date().toISOString()}});verAp=false;ok=s==='ok'?'Verifica salvata.':s==='linea'?'Salvata sul telefono: parte da sola quando torna la linea.':'Verifica non riuscita, riprova più tardi.';okT=s==='ok'?'g':'r';disegna()}
   else if(d.cl){verAp=false;cl=d.cl;conAp=false;attAp=ipoAp=null;vai()}

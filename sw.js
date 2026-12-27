@@ -1,5 +1,5 @@
 // Il portale si apre anche senza linea: prima la rete, altrimenti l'ultima copia salvata. I dati non passano da qui.
-const C='comodati-27m',BASE=['./','tendine.js?v=27m','app.js?v=27m','manifest.webmanifest','img/icona-192.png','https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'];
+const C='comodati-27n',BASE=['./','tendine.js?v=27n','app.js?v=27n','manifest.webmanifest','img/icona-192.png','https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(BASE)))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('comodati-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
