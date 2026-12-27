@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-27p',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-27q',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -378,6 +378,7 @@ function mancaScheda(v){
     if(x(c+'prov')&&!/^[a-z]{2}$/i.test(x(c+'prov')))k[c+'prov']='Due lettere, es. TE';
     if(x(c+'cap')&&!/^\d{5}$/.test(x(c+'cap')))k[c+'cap']='Sono 5 cifre'}
   if(piva&&!pivaOk(piva))k.piva=/^\d{11}$/.test(piva)?'Non è valida: ricontrolla le cifre':'Sono 11 cifre';
+  if($('#n_agente')&&!x('agente'))k.agente='';
   if(!x('tel')&&!x('cell'))k.tel=k.cell='';
   for(const i of OBB1)if(x(i)&&cifre(x(i))<6)k[i]='Numero incompleto';
   const senza=!sdi||/^0+$/.test(sdi);
@@ -385,13 +386,14 @@ function mancaScheda(v){
   for(const i of ['pec','mail'])if(x(i)&&!posta.test(x(i)))k[i]='Indirizzo scritto male';
   return k}
 function segnaScheda(k){
-  for(const f of $$('.f.ko')){f.classList.remove('ko');f.querySelector('.ko-t')?.remove();f.querySelector('input').removeAttribute('aria-invalid')}
+  for(const f of $$('.f.ko')){f.classList.remove('ko');f.querySelector('.ko-t')?.remove();f.querySelector('input,select').removeAttribute('aria-invalid')}
   for(const [i,m] of Object.entries(k)){const c=$('#n_'+i),f=c.closest('.f');f.classList.add('ko');c.setAttribute('aria-invalid','true');if(m)f.insertAdjacentHTML('beforeend',`<span class="ko-t">${m}</span>`)}
-  const p=$('.f.ko');if(p){p.scrollIntoView({block:'center'});p.querySelector('input').focus({preventScroll:true})}}
+  const p=$('.f.ko');if(p){p.scrollIntoView({block:'center'});p.querySelector('input,.tn,select').focus({preventScroll:true})}}
 const attrSk={prov:' maxlength="2"',cap:' inputmode="numeric" maxlength="5"',cind:' maxlength="90" placeholder="Via e numero"',cloc:' maxlength="50"',cprov:' maxlength="2"',ccap:' inputmode="numeric" maxlength="5"',piva:' inputmode="numeric"',com:' placeholder="Se diverso"'};
 const inpSk=(i,l,k)=>inp('n_'+i,l,k||'text').replace('</label><input',([...OBB,...OBB1,...OBB2,...CONS.map(c=>c[0])].includes(i)?' <b class="st">*</b>':'')+'</label><input'+(attrSk[i]||''));
 const consegnaSk=()=>`<div style="grid-column:1/-1"><label class="sp"><input type="checkbox" id="n_div" aria-controls="n_cons"> Luogo di consegna o ritiro diverso dalla sede legale</label><div id="n_cons" hidden><p class="nota">Dove si trova davvero il locale: è qui che va l'autista.</p>${inpSk(...CONS[0])}${inpSk(...CONS[1])}<div class="g2">${CONS.slice(2).map(c=>`<div>${inpSk(...c)}</div>`).join('')}</div></div></div>`;
 const scheda=()=>SK.map(([t,c])=>`<div class="sez">${t}</div><div class="g2">${c.map(([i,l,k,w])=>`<div ${w?'style="grid-column:1/-1"':''}>${Array.isArray(k)?`<div class="f"><label for="n_${i}">${l}</label><select id="n_${i}"><option value="">Scegli</option>${k.map(x=>`<option>${x}</option>`).join('')}</select></div>`:inpSk(i,l,k)}</div>${i==='cap'?consegnaSk():''}`).join('')}</div>`).join('')
+ +(ME.ruolo==='agente'?'':`<div class="sez">Agente</div><div class="f"><label for="n_agente">Agente che lo serve <b class="st">*</b></label><select id="n_agente">${opt({'':'Scegli',...Object.fromEntries([...new Set([...D.cli.values()].map(c=>c.ag).filter(Boolean))].sort((x,y)=>x.localeCompare(y)).map(x=>[x,x]))},'')}</select></div>`)
  +`<div class="sez">Attrezzatura richiesta</div>${AT.map(([t,v])=>`<div class="f"><span class="l">${t}</span><div class="pil">${v.map(x=>`<label><input type="checkbox" data-ratt="${e(t+' '+x)}"><span>${x}</span></label>`).join('')}</div><input type="text" data-altro="${e(t)}" maxlength="120" placeholder="Altro: scrivi modello o misura" aria-label="${e(t)}, altro" style="margin-top:8px"></div>`).join('')}${inp('n_vert','Espositore verticale, tipo')}${inp('raltro','Altra attrezzatura')}${inp('n_ora','Ora consigliata per la consegna')}`;
 const GG=['lunedì','martedì','mercoledì','giovedì','venerdì','sabato','domenica'];
 // chiusura salvata come "lunedì, domenica"
@@ -462,7 +464,7 @@ async function inviaRich(b){
   else if(!cliR(fr.cod))return er('Scegli il cliente.');
   if(t==='sostituzione'){if(!att.length)return er('Scegli cosa va sostituito.');p.sostituire_con=al}else if(al)att.push(al);
   if(!att.length&&t!=='anomalia')return er('Indica almeno un\'attrezzatura.');
-  const nv=t==='nuovo';Object.assign(p,{referente:v('rref'),cellulare:nv?v('n_cell'):v('rcell'),orari:v('rorari'),chiusura:nv?v('n_rip'):chiusi('rchiu'),telefonare:$('#rtel')?.checked||false,indirizzo:nv?v('n_ind'):'',dove:nv?cons:luogo(cliR(fr.cod)),dove_base:!nv&&!!v('rdove')&&!luogo(cliR(fr.cod))});
+  const nv=t==='nuovo';if($('#n_agente'))p.agente=v('n_agente');Object.assign(p,{referente:v('rref'),cellulare:nv?v('n_cell'):v('rcell'),orari:v('rorari'),chiusura:nv?v('n_rip'):chiusi('rchiu'),telefonare:$('#rtel')?.checked||false,indirizzo:nv?v('n_ind'):'',dove:nv?cons:luogo(cliR(fr.cod)),dove_base:!nv&&!!v('rdove')&&!luogo(cliR(fr.cod))});
   if(p.telefonare&&!nv&&!p.cellulare&&!cliR(fr.cod)?.tel)return er('Per telefonare prima serve un numero: scrivi il cellulare.');
   const qua=quaR(),da=v('rdata');if(qua==='dal'&&!da)return er('Scegli la data di "Non prima del".');
   // la data scritta solo nelle note non la vede l'elenco: si chiede di metterla al suo posto
@@ -496,16 +498,16 @@ function vComp(){if(!adm()||!nComp())return'';const n=COMP.nuovi,l=comTutti?n:n.
   return (n.length?`<div class="sez">Clienti nuovi da completare (${nr(n.length)})</div><div class="list comp">${l.map(x=>`<button class="row" data-comp="${e(x[0])}"><span class="t"><b>${e(x[4]||'Cliente '+x[0])}</b><small>${x[4]?e(x[0])+', ':''}${e(x[1]||'senza agente')}, dal ${dt(x[2])}</small><small>${e(cosaC(x))}</small></span>${bdg('Inserisci i dati','o')}</button>`).join('')}</div>${n.length>l.length?`<button class="btn full" data-comptutti style="margin-bottom:10px">Mostra tutti</button>`:''}`:'')
    +(COMP.diversi.length?`<div class="sez">Clienti nuovi: dati diversi da Mexal (${nr(COMP.diversi.length)})</div>${COMP.diversi.map(x=>`<div class="card"><h3>${e(x.ragione)}</h3><p class="nota" style="margin-top:0">${e(x.cod)}. Nel portale ora valgono i dati di Mexal: se sono sbagliati, si correggono lì.</p><dl class="kv">${x.campi.map(c=>`<dt>${e(c[0])}</dt><dd>${c[2]?`<b>${e(c[2])}</b>`:'<b>manca in Mexal</b>'}<br><small>Avevi scritto: ${e(c[1])}</small></dd>`).join('')}</dl><button class="btn full" data-compok="${e(x.cod)}">Ho controllato</button></div>`).join('')}`:'')
    +(tab==='cerca'?'<div class="sez">Tutti i clienti</div>':'')}
-const COB={rag:'ragione',ind:'indirizzo',loc:'localita',prov:'prov',tel:'telefono'};
-function vCompila(){const ag=com[1],l=(NUOVI||[]).filter(x=>provv(x[0])).sort((a,b)=>(b[6]===ag)-(a[6]===ag)),agl=[...new Set([...D.cli.values()].map(c=>c.ag).filter(Boolean))].sort((x,y)=>x.localeCompare(y)),i=(k,t,ty,v)=>inp('c_'+k,t,ty,v).replace('</label>',' <b class="st">*</b></label>');
-  return `<button class="btn" data-compdopo>Lo faccio dopo</button><div class="card" style="margin-top:10px"><h3>Cliente nuovo, codice ${e(com[0])}</h3><p class="nota" style="margin-top:0">${e(cosaC(com))}, dal ${dt(com[2])}.${ag?` Agente ${e(ag)}.`:''}</p>
+const COB={rag:'ragione',ind:'indirizzo',loc:'localita',prov:'prov',tel:'telefono',ag:'agente'};
+function vCompila(){const ag=com[1],l=(NUOVI||[]).filter(x=>provv(x[0])).sort((a,b)=>(b[6]===ag)-(a[6]===ag)),agl=[...new Set([...D.cli.values()].map(c=>c.ag).concat(ag).filter(Boolean))].sort((x,y)=>x.localeCompare(y)),i=(k,t,ty,v)=>inp('c_'+k,t,ty,v).replace('</label>',' <b class="st">*</b></label>');
+  return `<button class="btn" data-compdopo>Lo faccio dopo</button><div class="card" style="margin-top:10px"><h3>Cliente nuovo, codice ${e(com[0])}</h3><p class="nota" style="margin-top:0">${e(cosaC(com))}, dal ${dt(com[2])}.</p>
   ${l.length?`<p><b>È uno di questi?</b> Li abbiamo già dalle richieste: toccalo e prende il codice di Mexal con tutti i suoi dati.</p><div class="list">${(comAltri?l:l.slice(0,4)).map(x=>`<button class="row" data-compe="${e(x[0])}"><span class="t"><b>${e(x[1])}</b><small>${e(x[3])}${x[4]?' ('+e(x[4])+')':''}, ${e(x[6]||'senza agente')}</small></span>${bdg('È lui','o')}</button>`).join('')}</div>${l.length>4&&!comAltri?'<button class="btn" data-compaltri>Mostra gli altri</button>':''}<p><b>Altrimenti inserisci i dati</b></p>`:''}
   ${i('rag','Ragione sociale','text',com[4])}${i('ind','Indirizzo','text','')}<div class="g2">${i('loc','Località','text','')}${i('prov','Provincia','text','').replace('<input','<input maxlength="2"')}</div>${i('tel','Telefono o cellulare','tel','')}
-  ${ag?'':`<div class="f"><label for="c_ag">Agente</label><select id="c_ag">${opt({'':'Nessuno',...Object.fromEntries(agl.map(x=>[x,x]))},'')}</select></div>`}
+  <div class="f"><label for="c_ag">Agente che lo serve <b class="st">*</b></label><select id="c_ag">${opt({'':'Scegli',...Object.fromEntries(agl.map(x=>[x,x]))},ag)}</select></div>
   <p class="err" id="err" role="alert"></p><button class="btn main full" data-compsalva>Salva</button><p class="nota"><b class="st">*</b> Dati obbligatori. Quando carichi il file dei comodati li confronto con quelli di Mexal.</p></div>`}
 async function salvaComp(b,collega){const p={cod:com[0]};$('#err').textContent='';
   if(collega)p.collega=collega;else{let m=null;for(const k in COB){const el=$('#c_'+k);p[COB[k]]=el.value.trim();const no=k==='tel'?el.value.replace(/\D/g,'').length<6:k==='prov'?!/^[a-z]{2}$/i.test(p.prov):!p[COB[k]];el.closest('.f').classList.toggle('ko',no);if(no)m??=el}
-    if(m){$('#err').textContent='Completa i campi segnati in rosso.';return m.focus()}p.agente=$('#c_ag')?.value||com[1]}
+    if(m){$('#err').textContent='Completa i campi segnati in rosso.';m.closest('.f').scrollIntoView({block:'center'});return m.focus()}}
   b.disabled=true;
   try{await rpc('completa_cliente',{p});const era=com[0];vecOk=false;await carica();await Promise.all([caricaComp(),caricaVec()]);
     ok=collega?'Cliente collegato: ora ha il codice di Mexal.':'Cliente inserito.';okT='g';com=comFila?COMP.nuovi.find(x=>x[0]!==era):null;if(com)await prendiNuovi();
@@ -1014,7 +1016,7 @@ $('#instg-ok').onclick=()=>{$('#instg').hidden=true};
 try{matchMedia('(display-mode: standalone)').addEventListener('change',instAgg)}catch(e){}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 avvia();
+for(const t of['input','change'])document.addEventListener(t,v=>{if(v.target.id?.startsWith('c_')||v.target.id==='n_agente')v.target.closest('.f')?.classList.remove('ko')});
 // il rosso va via appena si corregge il campo; nelle coppie (telefono o cellulare, SDI o PEC) da tutti e due
 document.addEventListener('input',v=>{const f=v.target.closest?.('.f.ko');if(!f)return;const i=v.target.id.slice(2),c=[OBB1,OBB2].find(c=>c.includes(i))||[i];
-  if(v.target.id.startsWith('c_'))return f.classList.remove('ko');
   for(const k of c){const x=$('#n_'+k),g=x?.closest('.f.ko');if(g){g.classList.remove('ko');g.querySelector('.ko-t')?.remove();x.removeAttribute('aria-invalid')}}});
