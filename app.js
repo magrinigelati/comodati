@@ -24,7 +24,7 @@ let tab='',cl=null,form=null,q='',pv='',mostra=60,ok='',okT='g',sub='da',qa='',f
 const RT={ritiro:'Ritiro da fare',riparazione:'Riparazione',sostituzione:'Sostituzione',consegna:'Consegna attrezzatura',nuovo:'Consegna a cliente nuovo',anomalia:'Anomalia da controllare'};
 const TAB={autista:[['cerca','Clienti'],['rich','Richieste'],['usc','Movimenti'],['miei','I miei ritiri']],agente:[['cerca','I miei clienti'],['rich','Richieste'],['usc','Movimenti'],['ver','Da verificare']],
  admin:[['cerca','Clienti'],['rich','Richieste'],['usc','Movimenti'],['rit','Ritiri'],['ver','Da verificare'],['vis','Visibilità'],['anom','Anomalie'],['ut','Utenti'],['file','File']]};
-const RUOLI={admin:'Ufficio (amministratore)',autista:'Autista o tecnico',agente:'Agente o padroncino'};
+const RUOLI={admin:'Ufficio (amministratore)',autista:'Autista/tecnico',agente:'Agente o padroncino'};
 const ST={da_inserire:['Da inserire','o'],inserito:['Inserito in Mexal','g'],contabilizzato:['Inserito e verificato','g'],annullato:['Annullato','']};
 const adm=()=>ME.ruolo==='admin',cli=c=>D.cli.get(c),cliR=c=>cli(c)||VEC.get(c);   // cliR: anche chi oggi non ha attrezzatura
 const senzaRete=x=>!navigator.onLine||/fetch|network|load failed|timeout/i.test(String(x?.message||x));
