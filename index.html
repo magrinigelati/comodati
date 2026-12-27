@@ -78,7 +78,7 @@ canvas{display:block;width:100%;height:140px;background:#fff;border:1.5px dashed
 .err{color:var(--red);font-weight:600;min-height:22px;margin:8px 0}
 .kpi{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
 .kpi button{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 4px;cursor:pointer;font-size:14px;color:var(--muted)}
-.kpi.tre{grid-template-columns:repeat(3,1fr)}#uscita{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:80;background:var(--ink);color:var(--surface);border-radius:20px;padding:10px 18px;font-size:15px;white-space:nowrap}.kpi b{display:block;font:700 30px var(--fd);color:var(--ink)}.kpi button[aria-pressed=true]{outline:2px solid var(--accent)}
+.kpi.fasi{grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}.kpi.fasi button{font-size:12.5px;padding:8px 2px;overflow-wrap:anywhere}.kpi.fasi.tre{grid-template-columns:repeat(3,1fr)}.kpi.fasi b{font-size:24px}.kpi.tre{grid-template-columns:repeat(3,1fr)}#uscita{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:80;background:var(--ink);color:var(--surface);border-radius:20px;padding:10px 18px;font-size:15px;white-space:nowrap}.kpi b{display:block;font:700 30px var(--fd);color:var(--ink)}.kpi button[aria-pressed=true]{outline:2px solid var(--accent)}
 details{margin-top:8px}summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:44px;display:flex;align-items:center}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.cols button{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 12px;cursor:pointer;font-weight:600;font-size:15px}.cols small{display:block;font-weight:400;color:var(--muted);font-size:13px}.cols .on{border-color:var(--accent);background:var(--ice)}.cols .on small{color:var(--accent);font-weight:600}.cols [aria-expanded=true]{outline:2px solid var(--accent)}
 .scelte{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px;max-height:340px;overflow:auto}.scelte .sp span{flex:1}.scelte small{color:var(--muted)}.ck{width:22px;height:22px;flex:none}
@@ -142,7 +142,7 @@ document.addEventListener('keydown',function(e){if(P&&e.key==='Escape'){e.stopPr
 <div class="inst" id="inst" hidden><button type="button" class="inst-b" id="inst-b"><span aria-hidden="true">📲</span> Installa come app</button><button type="button" class="inst-x" id="inst-x" aria-label="Chiudi">×</button></div>
 <div class="instg" id="instg" role="dialog" aria-labelledby="instg-t" hidden><h3 id="instg-t">Installa come app</h3><div id="instg-b"></div><button type="button" class="btn main full" id="instg-ok">Ho capito</button></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="tendine.js?v=27a"></script>
-<script src="app.js?v=27a"></script>
+<script src="tendine.js?v=27b"></script>
+<script src="app.js?v=27b"></script>
 </body>
 </html>
