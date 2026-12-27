@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-27h',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-27i',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -513,7 +513,7 @@ function foglio(x){
   const dl=l=>`<table class="fd">${l.filter(y=>y[1]).map(([a,b])=>`<tr><th>${a}</th><td>${b}</td></tr>`).join('')}</table>`,riga=(q,d,m,p='')=>`<tr${m?' class="si"':''}><td class="fq">${q}</td><td>${e(d)}${p?`<small>${p}</small>`:''}</td><td class="fs">${m||''}</td></tr>`;
   const quando=x.stato==='evasa'||x.fatta_il?'':subitoR(x)?'IL PRIMA POSSIBILE':x.dal_il?'NON PRIMA DEL '+dt(x.dal_il):'';
   return `<div class="ft"><img src="img/logo-carta.png" alt=""><div><b>MAGRINI R. &amp; CECI G. S.n.c.</b><br>Via Norvegia, 5 - 64026 Roseto degli Abruzzi (TE)<br>Tel. 085 8941066</div></div>
-  <h1>${e(RT[x.tipo])}</h1>${quando?`<p class="fw">${quando}</p>`:''}${x.telefonare?'<p class="fw">TELEFONARE PRIMA DI ANDARE</p>':''}
+  <h1>${e(RT[x.tipo])}</h1>${quando?`<p class="fw ${subitoR(x)?'fr':'fo'}">${quando}</p>`:''}${x.telefonare?'<p class="fw">TELEFONARE PRIMA DI ANDARE</p>':''}
   ${dl([['Cliente',`<b>${e(x.ragione)}</b>${x.cod&&!provv(x.cod)?', cod. '+e(vero(x.cod)):' (nuovo)'}`],[dv?'Luogo del banco':'Indirizzo',dv?`<b>${e(dv)}</b>`:e([x.indirizzo||c?.ind,x.localita].filter(Boolean).join(', '))+(x.prov?` (${e(x.prov)})`:'')],[x.tipo==='nuovo'?'Sede legale':'Indirizzo in Mexal',dv?e([x.indirizzo||c?.ind,x.localita].filter(Boolean).join(', '))+(x.prov?` (${e(x.prov)})`:''):''],['Telefono',e(x.telefono||c?.tel||'')],['Cellulare',e(x.cellulare||k[1])],['Con chi parlare',e(x.referente||k[0])],['Giorno di chiusura',e(x.chiusura||k[3])&&`<b>${e(x.chiusura||k[3])}</b>`],['Orari',e(x.orari||k[2])],['Agente',e(x.agente)],['Note',e(x.note||'').replace(/\n/g,'<br>')],['Nota ufficio',e(x.risposta||'')]])}
   ${!qui&&fuori.length?`<h2>Da consegnare</h2><table class="fa">${fuori.map(d=>riga('',d,'DA CONSEGNARE')).join('')}</table>`:''}
   ${x.sostituire_con?`<h2>Da portare al suo posto</h2><table class="fa">${riga('',x.sostituire_con,'DA CONSEGNARE')}</table>`:''}
