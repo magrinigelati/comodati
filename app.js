@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-27l',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-27m',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -69,7 +69,7 @@ async function carica(){
     const [ve,el,ri,co,mi,rt]=await Promise.all([rpc('elenco_verifiche').catch(x=>{if(senzaRete(x))throw x;return{}}),rpc('elenco_comodati'),rpc('elenco_richieste'),rpc('elenco_contatti'),
       ME.ruolo==='autista'?sel(sb.from('ritiri').select(CAMPI).eq('autista',ME.id).order('ritirato_il',{ascending:false}).limit(100)):[],
       adm()?sel(sb.from('ritiri').select(CAMPI).eq('stato','da_inserire').order('ritirato_il',{ascending:false}).limit(1000)):null]);
-    contatti(co);verifiche(ve);tieni('ver',ve);RIC=ri;MIEI=mi;RIT=rt;ARC=EVASE=ANOM=IMP=US=UFF=null;storichi={};vecchi={};vecC={};IND=CERTI=NUOVI=null;OFF=false;letto=Date.now();monta(el);
+    contatti(co);verifiche(ve);tieni('ver',ve);RIC=ri;MIEI=mi;RIT=rt;ARC=EVASE=ANOM=IMP=US=UFF=null;storichi={};vecchi={};vecC={};IND=CERTI=NUOVI=COMP=null;OFF=false;letto=Date.now();monta(el);
     tieni('elenco',{uid:ME.id,el,il:letto});tieni('rich',ri);tieni('con',co);tieni('miei',mi);
   }catch(x){
     const c=await prendi('elenco');OFF=true;
@@ -199,7 +199,7 @@ function vFiltri(tutti){
 function vCerca(){
   const k=norm(q).trim().split(/\s+/).filter(Boolean),tutti=[...D.cli.values()],l=tutti.filter(c=>(!pv||c.prov===pv)&&(!FL.ag||c.ag===FL.ag)&&(!FL.loc||c.loc===FL.loc)&&(!flA()||c.a.some(passaA))&&k.every(x=>c.k.includes(x)));
   const nf=[pv,...Object.values(FL)].filter(Boolean).length;if(flAp===null)flAp=adm()&&innerWidth>700;
-  return `<div><input type="search" id="q" value="${e(q)}" placeholder="Cliente, codice, paese o modello" aria-label="Cerca"></div>
+  return vComp()+`<div><input type="search" id="q" value="${e(q)}" placeholder="Cliente, codice, paese o modello" aria-label="Cerca"></div>
   <div class="az"><button class="btn" data-fl="apri" aria-expanded="${flAp}">${flAp?'Chiudi i filtri':'Filtri'}${nf?` <span class="n">${nf}</span>`:''}</button>${nf||q?'<button class="btn" data-fl="via">Togli i filtri</button>':''}</div>${flAp?vFiltri(tutti):''}
   <p class="nota"><b>${nr(l.length)} client${l.length===1?'e':'i'}, ${nr(l.reduce((s,c)=>s+pezziF(c),0))} pezzi</b>${flA()?'':' (accessori esclusi)'}${D.agg.generale?', dati Mexal del '+dt(D.agg.generale):''}${D.agg.ferrero?', Ferrero del '+dt(D.agg.ferrero):''}</p>
   ${l.length?`<div class="list">${l.slice(0,mostra).map(c=>`<button class="row" data-cl="${e(c.cod)}"><span class="t"><b>${e(c.nome)}</b><small>${sotto(c)}</small></span>${bdg(pezziF(c)+' pz')}</button>`).join('')}</div>`:vuoto(D.cli.size?'Nessun cliente trovato':'Non ci sono ancora dati')}
@@ -486,6 +486,33 @@ async function salvaAnag(b){const v=i=>$('#a_'+i).value.trim(),p={cod:nuo[0],cod
     if(x.esiste){if(!await chiedi(`Il codice ${p.codice} nel portale c'è già: ${x.esiste}. È lo stesso cliente? Se sì, le richieste passano su quello e restano i suoi dati di Mexal.`,'Sì, è lui','No')){b.disabled=false;return}x=await rpc('modifica_cliente',{p:{...p,unisci:true}})}
     form=nuo=null;vecOk=false;await carica();caricaVec();ok=x.unito?'Cliente collegato a quello di Mexal.':'Anagrafica salvata.';okT='g';vai()}
   catch(x){b.disabled=false;$('#err').textContent=senzaRete(x)?'Serve la linea per salvare.':x.message}}
+/* ---------- clienti trovati nella stampa e mai visti prima ----------
+   Dopo il caricamento si propone subito la scheda; chi non si completa resta in cima a Clienti. Col file dei comodati i dati inseriti si confrontano con quelli di Mexal. */
+let COMP=null,com=null,comFila=false,comTutti=false,comAltri=false;
+async function caricaComp(){if(!adm()||COMP)return;COMP={nuovi:[],diversi:[]};try{COMP=await rpc('clienti_da_completare')}catch(_){COMP={nuovi:[],diversi:[]}}}
+const nComp=()=>COMP?COMP.nuovi.length+COMP.diversi.length:0;
+const cosaC=x=>['C','R'].map(v=>{const l=x[3].filter(p=>p[0]===v);return l.length?(v==='C'?'Consegnato: ':'Ritirato: ')+l.map(p=>(p[2]>1?p[2]+' ':'')+p[1]).join(', '):''}).filter(Boolean).join('. ');
+function vComp(){if(!adm()||!nComp())return'';const n=COMP.nuovi,l=comTutti?n:n.slice(0,4);
+  return (n.length?`<div class="sez">Clienti nuovi da completare (${nr(n.length)})</div><div class="list comp">${l.map(x=>`<button class="row" data-comp="${e(x[0])}"><span class="t"><b>${e(x[4]||'Cliente '+x[0])}</b><small>${x[4]?e(x[0])+', ':''}${e(x[1]||'senza agente')}, dal ${dt(x[2])}</small><small>${e(cosaC(x))}</small></span>${bdg('Inserisci i dati','o')}</button>`).join('')}</div>${n.length>l.length?`<button class="btn full" data-comptutti style="margin-bottom:10px">Mostra tutti</button>`:''}`:'')
+   +(COMP.diversi.length?`<div class="sez">Clienti nuovi: dati diversi da Mexal (${nr(COMP.diversi.length)})</div>${COMP.diversi.map(x=>`<div class="card"><h3>${e(x.ragione)}</h3><p class="nota" style="margin-top:0">${e(x.cod)}. Nel portale ora valgono i dati di Mexal: se sono sbagliati, si correggono lì.</p><dl class="kv">${x.campi.map(c=>`<dt>${e(c[0])}</dt><dd>${c[2]?`<b>${e(c[2])}</b>`:'<b>manca in Mexal</b>'}<br><small>Avevi scritto: ${e(c[1])}</small></dd>`).join('')}</dl><button class="btn full" data-compok="${e(x.cod)}">Ho controllato</button></div>`).join('')}`:'')
+   +(tab==='cerca'?'<div class="sez">Tutti i clienti</div>':'')}
+const COB={rag:'ragione',ind:'indirizzo',loc:'localita',prov:'prov',tel:'telefono'};
+function vCompila(){const ag=com[1],l=(NUOVI||[]).filter(x=>provv(x[0])).sort((a,b)=>(b[6]===ag)-(a[6]===ag)),agl=[...new Set([...D.cli.values()].map(c=>c.ag).filter(Boolean))].sort((x,y)=>x.localeCompare(y)),i=(k,t,ty,v)=>inp('c_'+k,t,ty,v).replace('</label>',' <b class="st">*</b></label>');
+  return `<button class="btn" data-compdopo>Lo faccio dopo</button><div class="card" style="margin-top:10px"><h3>Cliente nuovo, codice ${e(com[0])}</h3><p class="nota" style="margin-top:0">${e(cosaC(com))}, dal ${dt(com[2])}.${ag?` Agente ${e(ag)}.`:''}</p>
+  ${l.length?`<p><b>È uno di questi?</b> Li abbiamo già dalle richieste: toccalo e prende il codice di Mexal con tutti i suoi dati.</p><div class="list">${(comAltri?l:l.slice(0,4)).map(x=>`<button class="row" data-compe="${e(x[0])}"><span class="t"><b>${e(x[1])}</b><small>${e(x[3])}${x[4]?' ('+e(x[4])+')':''}, ${e(x[6]||'senza agente')}</small></span>${bdg('È lui','o')}</button>`).join('')}</div>${l.length>4&&!comAltri?'<button class="btn" data-compaltri>Mostra gli altri</button>':''}<p><b>Altrimenti inserisci i dati</b></p>`:''}
+  ${i('rag','Ragione sociale','text',com[4])}${i('ind','Indirizzo','text','')}<div class="g2">${i('loc','Località','text','')}${i('prov','Provincia','text','').replace('<input','<input maxlength="2"')}</div>${i('tel','Telefono o cellulare','tel','')}
+  ${ag?'':`<div class="f"><label for="c_ag">Agente</label><select id="c_ag">${opt({'':'Nessuno',...Object.fromEntries(agl.map(x=>[x,x]))},'')}</select></div>`}
+  <p class="err" id="err" role="alert"></p><button class="btn main full" data-compsalva>Salva</button><p class="nota"><b class="st">*</b> Dati obbligatori. Quando carichi il file dei comodati li confronto con quelli di Mexal.</p></div>`}
+async function salvaComp(b,collega){const p={cod:com[0]};$('#err').textContent='';
+  if(collega)p.collega=collega;else{let m=null;for(const k in COB){const el=$('#c_'+k);p[COB[k]]=el.value.trim();const no=k==='tel'?el.value.replace(/\D/g,'').length<6:k==='prov'?!/^[a-z]{2}$/i.test(p.prov):!p[COB[k]];el.closest('.f').classList.toggle('ko',no);if(no)m??=el}
+    if(m){$('#err').textContent='Completa i campi segnati in rosso.';return m.focus()}p.agente=$('#c_ag')?.value||com[1]}
+  b.disabled=true;
+  try{await rpc('completa_cliente',{p});const era=com[0];vecOk=false;await carica();await Promise.all([caricaComp(),caricaVec()]);
+    ok=collega?'Cliente collegato: ora ha il codice di Mexal.':'Cliente inserito.';okT='g';com=comFila?COMP.nuovi.find(x=>x[0]!==era):null;if(com)await prendiNuovi();
+    if(com)ok+=` Ne ${COMP.nuovi.length===1?'resta 1':'restano '+COMP.nuovi.length}.`;else{comFila=false;form=null;tab='cerca'}vai()}
+  catch(x){b.disabled=false;$('#err').textContent=senzaRete(x)?'Serve la linea per salvare.':x.message}}
+async function prendiNuovi(){try{NUOVI=await rpc('elenco_nuovi')}catch(_){}}
+async function apriComp(cod,fila){com=COMP?.nuovi.find(x=>x[0]===cod);if(!com)return;comFila=!!fila;comAltri=false;await prendiNuovi();form='comp';vai()}
 // fasi di una richiesta. "Contabilizzata" nel database e' stato='evasa'; riparazioni e anomalie non hanno bolla e si chiudono a mano
 const FASI={da:'Da fare',prep:'Preparate',fatte:'Fatte',evasa:'Contabilizzate'},FATTA={ritiro:'Ritirata',consegna:'Consegnata',nuovo:'Consegnata',sostituzione:'Sostituita',riparazione:'Riparata',anomalia:'Controllata'};
 // l'autista ha le preparate insieme a quelle da fare, con il loro segno: non deve cercarle altrove
@@ -658,7 +685,7 @@ function vPre(){
   return `<button class="btn" data-lascia>Annulla</button><div class="card" style="margin-top:10px"><h3>${{ferrero:'File Ferrero',generale:'File generale',stampa:'Stampa movimenti'}[pre.t]}: cosa carico?</h3>
   ${st?`<p class="nota">La stampa ha ${nr(pre.tutte.length)} righe, dal ${dt(pre.dal)} al ${dt(pre.al)}.</p>${inp('sda','Carica solo le bolle dal','date',pre.da)}${!pre.st.length?'<div class="avv">Nessuna bolla da questa data in poi.</div>':`<p class="nota"><b>Ne entrano ${nr(pre.st.length)}</b>${pre.tutte.length>pre.st.length?`, ${nr(pre.tutte.length-pre.st.length)} più vecchie restano fuori`:''}. ${pre.righe.length?`${nr(pre.righe.length)} sono più recenti del file Mexal e cambiano subito le quantità: le vedi qui sotto. Le altre vanno`:'Sono tutte già comprese nel file Mexal: non cambiano le quantità, vanno solo'} nello storico dei clienti. Le bolle già caricate non si contano due volte.</p>`}
    ${pre.err.length?`<div class="avv r"><b>${pre.err.length} ${pre.err.length===1?'riga ha':'righe hanno'} il magazzino sbagliato</b>: da controllare in Mexal, qui non si conta.${pre.err.slice(0,20).map(r=>`<br>Bolla ${r[0]}/${r[1]} del ${dt(r[2])}, cliente ${e(r[3])}, ${e(r[5])}: ${r[7]?'da '+r[7]+' a '+r[8]:'magazzino incompleto'}`).join('')}${pre.err.length>20?'<br>e altre '+(pre.err.length-20)+', le trovi in Anomalie':''}</div>`:''}
-   ${pre.nuovi.length?`<div class="avv"><b>${pre.nuovi.length===1?'C\'è un cliente nuovo':'Ci sono clienti nuovi'}.</b> Nella stampa c'è solo il codice: scrivi il nome, oppure si completa da solo col prossimo file generale.</div>${pre.nuovi.map(c=>`<div class="f"><label for="u${e(c)}">Nome del cliente ${e(c)} (facoltativo)</label><input type="text" id="u${e(c)}" data-nomen="${e(c)}" value="${e(pre.nomi[c]||'')}"></div>`).join('')}`:''}`
+   ${pre.nuovi.length?`<div class="avv"><b>${pre.nuovi.length===1?'C\'è un cliente nuovo':'Ci sono '+pre.nuovi.length+' clienti nuovi'}:</b> ${pre.nuovi.map(e).join(', ')}. Nella stampa c'è solo il codice: dopo il caricamento ti chiedo i dati, oppure li inserisci quando hai tempo.</div>`:''}`
   :pre.riv?'<p class="nota">Cambi i filtri dell\'ultimo file caricato, senza ricaricarlo.</p>':`<p class="nota">Apri una colonna e togli la spunta a quello che non vuoi. I filtri restano salvati per il prossimo file.</p>${inp('pdata','Data di estrazione da Mexal','date',pre.data)}`}
   ${st&&!pre.righe.length?'':`<div class="cols">${COL.map(([c,t])=>{const z=(F.tolti[c]||[]).length;return `<button data-col="${c}" aria-expanded="${aperto===c}" class="${z?'on':''}">${st&&c==='res'?'Quantità':t}<small>${z?(z===1?'1 valore tolto':nr(z)+' valori tolti'):'tutto'}</small></button>`}).join('')}</div>${sc}
   <button class="btn" data-pulisci style="margin-top:10px">Rimetti i filtri di partenza</button>`}</div>
@@ -682,7 +709,10 @@ async function conferma(){
       const a={p_lotto:lotto,p_fonte:quale,p_estratto:estr,p_nome:P.nome,p_filtri:F};let x;
       try{x=await rpc('applica_file',a)}catch(er){if(!/più vecchio|incompleto/.test(er.message)||!await chiedi(er.message+'. Carico lo stesso?'))throw er;x=await rpc('applica_file',{...a,p_forza:true})}
       esito=`<div class="avv g"><b>${nr(x.entrate)} righe caricate</b>, ${nr(x.righe-x.entrate)} lasciate fuori dai filtri.</div>${x.richieste?`<div class="avv g"><b>${x.richieste===1?'1 richiesta contabilizzata':x.richieste+' richieste contabilizzate'}</b>.</div>`:''}${x.confermati?`<div class="avv g"><b>${x.confermati} ritiri confermati</b> e segnati come verificati.</div>`:''}${x.non_scaricati?`<div class="avv r"><b>${x.non_scaricati} non scaricati da Mexal.</b> Sono tornati in Da inserire con l'avviso.</div>`:''}${x.gia_in_mexal?`<div class="avv"><b>${x.gia_in_mexal} da controllare in Ritiri.</b> Mexal mostra già una resa: dimmi se è quel ritiro.</div>`:''}`}
-    pre=null;occupato='';arts=null;await carica();vai();
+    const nv=quale==='stampa'&&!P.riv?P.nuovi:null;pre=null;occupato='';arts=null;await carica();await caricaComp();
+    if(!nv&&COMP.uguali)esito+=`<div class="avv g"><b>${COMP.uguali===1?'1 cliente nuovo controllato':COMP.uguali+' clienti nuovi controllati'}</b>: i dati inseriti sono uguali a quelli di Mexal.</div>`;
+    if(!nv&&COMP.diversi.length)esito+=`<div class="avv"><b>${COMP.diversi.length===1?'1 cliente nuovo ha':COMP.diversi.length+' clienti nuovi hanno'} dati diversi da Mexal.</b> Li trovi in cima a Clienti.</div>`;
+    const pr=nv&&COMP.nuovi.find(x=>nv.includes(x[0]));if(pr){ok=esito.replace(/<div[^>]*>|<\/div>/g,' ').trim();await apriComp(pr[0],true)}else vai();
   }catch(x){occupato='';if(!$('#carica'))return avviso(x);$('#carica').disabled=false;lavoro('');$('#lav').innerHTML=`<span style="color:var(--red)">${e(x.message||x)}</span>`}}
 async function rivedi(t){lavoro('Leggo le righe…');try{const x=await rpc('righe_file',{p_fonte:t}),v=(await sel(sb.from('impostazioni').select('valore').eq('chiave','filtri_'+t).maybeSingle())).valore;
   FF[t]={tolti:{...v.tolti},mano:[...v.mano]};pre={t,riv:1,righe:x.righe.map(([cod,nome,ind,loc,prov,tel,ag,art,d,mov,resa,residuo,tipo])=>rigaF({cod,nome,ind,loc,prov,tel,ag,art,d,mov,resa,residuo,tipo}))};aperto=cercaP='';mostra=60;occupato='';vai()}catch(x){occupato='';avviso(x)}}
@@ -800,13 +830,14 @@ function frecce(){const t=$('#tabs'),sx=$('.tfr.sx'),dx=$('.tfr.dx'),ag=()=>{sx.
   if(tabV!==ME.id+tab){tabV=ME.id+tab;vedi()}else ag()}
 function disegna(){
   const y0=scrollY;
-  linea();const nn={rit:RIT?.length,rich:adm()?RIC.filter(x=>['da','prep'].includes(fase(x))||fase(x)==='fatte'&&!conBolla(x)).length:0,miei:CODA.length,ver:segnalati().length};
+  linea();const nn={rit:RIT?.length,rich:adm()?RIC.filter(x=>['da','prep'].includes(fase(x))||fase(x)==='fatte'&&!conBolla(x)).length:0,miei:CODA.length,ver:segnalati().length,cerca:adm()?nComp():0};
+  if(adm()&&!COMP)caricaComp().then(()=>{if(nComp()&&form===null&&!cl&&!pre)disegna()});
   $('#tabs').innerHTML=TAB[ME.ruolo].map(([k,t])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${t}${nn[k]?`<span class="n">${nn[k]}</span>`:''}</button>`).join('');
   frecce();
-  const v=form==='rich'?vRichN:form==='anag'?vAnag:form!==null?vRitiro:cl?vCliente:VISTE[tab];
+  const v=form==='rich'?vRichN:form==='anag'?vAnag:form==='comp'?vCompila:form!==null?vRitiro:cl?vCliente:VISTE[tab];
   metti((ok?`<div class="avv ${okT}" role="status">${ok}</div>`:'')+avvPosta()+v());ok='';okT='g';
   $$('[data-mis]').forEach(x=>x.indeterminate=true);instAgg();
-  if(form==='rich'){rcli();rdyn();rcon()}else if(form==='anag');else if(form!==null){foto=[];rifirma=false;mats();tela($('#firma'),$('#puli'));miaFirma()}else if(cl&&cli(cl)&&!cli(cl).div){vStorico();if(attAp!==null)quando(attAp)}
+  if(form==='rich'){rcli();rdyn();rcon()}else if(form==='anag'||form==='comp');else if(form!==null){foto=[];rifirma=false;mats();tela($('#firma'),$('#puli'));miaFirma()}else if(cl&&cli(cl)&&!cli(cl).div){vStorico();if(attAp!==null)quando(attAp)}
   segui(y0)}
 /* ---------- tasto e gesto Indietro del telefono: ogni schermata e' una voce della cronologia ----------
    Sotto a tutto c'e' una voce "base": arrivarci vuol dire essere sulla prima schermata, e si esce solo con un secondo Indietro.
@@ -840,7 +871,7 @@ addEventListener('popstate',async v=>{
   const s=h.s;tab=TAB[ME.ruolo].some(t=>t[0]===s.tab)?s.tab:TAB[ME.ruolo][0][0];cl=s.cl;form=fu=pre=null;conAp=verAp=false;pwNuova='';if(s.sub)sub=s.sub;q=s.q;pv=s.pv;FL={...FL0,...s.FL};vs=s.vs;vq=s.vq;VF={...s.VF};mostra=s.mostra;
   disegna();scrollTo(0,h.y||0)});
 function vai(){disegna();scrollTo(0,0)}
-const pulito=async()=>form===null||chiedi(form==='anag'?'Lasci senza salvare?':'Lasci la scheda senza inviarla?','Sì, lascia','Resta qui');
+const pulito=async()=>form===null||chiedi(form==='anag'||form==='comp'?'Lasci senza salvare?':'Lasci la scheda senza inviarla?','Sì, lascia','Resta qui');
 document.addEventListener('click',async v=>{
   const at=ME&&!v.target.closest('button,a')&&v.target.closest('[data-att]');if(at)return apriAtt(at);
   const b=v.target.closest('button');if(!b||!ME)return;const d=b.dataset;
@@ -860,6 +891,13 @@ document.addEventListener('click',async v=>{
   else if('back'in d){cl=null;vai()}
   else if(d.anag){nuo=NUOVI.find(x=>x[0]===d.anag);if(nuo){form='anag';vai()}}
   else if('anagsalva'in d)await salvaAnag(b);
+  else if(d.comp)await apriComp(d.comp);
+  else if('compaltri'in d){comAltri=true;const v=Object.keys(COB).map(k=>[k,$('#c_'+k).value]);disegna();for(const [k,x] of v)$('#c_'+k).value=x}
+  else if('comptutti'in d){comTutti=true;disegna()}
+  else if('compsalva'in d)await salvaComp(b);
+  else if(d.compe){const x=NUOVI.find(y=>y[0]===d.compe);if(await chiedi(`${x[1]} prende il codice ${com[0]}. È proprio lui?`,'Sì, è lui','No'))await salvaComp(b,d.compe)}
+  else if('compdopo'in d){if(['ind','loc','prov','tel'].some(k=>$('#c_'+k).value)&&!await pulito())return;form=com=null;comFila=false;tab='cerca';ok=`Lo trovi qui in cima, quando hai tempo.`;okT='g';vai()}
+  else if(d.compok){b.disabled=true;await rpc('segna_controllato',{p_cod:d.compok});COMP=null;await caricaComp();disegna()}
   else if('annulla'in d){if(!await pulito())return;form=null;vai()}
   else if(d.form){form=/^\d+$/.test(d.form)?+d.form:d.form;fc=cl?cli(cl):null;fa=typeof form==='number'?fc.a[form]:null;if(form==='rich'){RF={...RF0};rfAp=false}if(form==='rich')fr={tipo:'ritiro',cod:cl||''};vai()}
   else if(d.rfil){if(d.rfil==='apri')rfAp=!rfAp;else RF={...RF0};rfil();rsel()}
@@ -976,4 +1014,5 @@ if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch((
 avvia();
 // il rosso va via appena si corregge il campo; nelle coppie (telefono o cellulare, SDI o PEC) da tutti e due
 document.addEventListener('input',v=>{const f=v.target.closest?.('.f.ko');if(!f)return;const i=v.target.id.slice(2),c=[OBB1,OBB2].find(c=>c.includes(i))||[i];
+  if(v.target.id.startsWith('c_'))return f.classList.remove('ko');
   for(const k of c){const x=$('#n_'+k),g=x?.closest('.f.ko');if(g){g.classList.remove('ko');g.querySelector('.ko-t')?.remove();x.removeAttribute('aria-invalid')}}});
