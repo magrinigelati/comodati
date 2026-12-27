@@ -98,7 +98,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--accent);font-weight:60
 option,optgroup{background:var(--surface);color:var(--ink)}
 .t .sug{color:#1c4f91;font-weight:500}.ipo{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--blue,#1c4f91);border-radius:12px;padding:12px 14px;margin-bottom:10px}.ipo>div{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}.ipo p{margin:4px 0 0}.ipo>small{display:block;margin-top:10px;color:var(--muted)}#ipo>.btn{margin-bottom:10px}
 button.row.nuova{background:#fff1dc;box-shadow:inset 4px 0 #b45f06}.t .nt{color:var(--ink);font-weight:500}
-[data-att]{cursor:pointer;position:relative;padding-right:22px}[data-att]:after{content:"";position:absolute;right:4px;top:8px;width:7px;height:7px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}[data-att][aria-expanded=true]:after{transform:rotate(225deg);top:12px}.qd{display:block;margin-top:6px}.qd[hidden]{display:none}.qd small{margin-top:4px}
+.lk{border:0;background:none;color:var(--accent);font:inherit;font-weight:600;text-decoration:underline;padding:6px 4px;cursor:pointer;text-align:left}.mt{font-weight:700;color:var(--ink)}.row small.ma,.ma{color:#8a4b00;font-weight:700}.row small.er{color:var(--red)}.btn.mb{margin-top:6px}[data-att]{cursor:pointer;position:relative;padding-right:22px}[data-att]:after{content:"";position:absolute;right:4px;top:8px;width:7px;height:7px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}[data-att][aria-expanded=true]:after{transform:rotate(225deg);top:12px}.qd{display:block;margin-top:6px}.qd[hidden]{display:none}.qd small{margin-top:4px}
 .voce{border-top:1px solid var(--line);padding:4px 0}.voce:first-of-type{border:0}.vt{display:flex;align-items:center;gap:8px}.vt .sp{flex:1}.vt .btn{flex:none}.vt small{display:block;font-size:14px;color:var(--muted)}.voce .list{margin:6px 0 10px}.mod select{width:200px;flex:none}@media(max-width:560px){.mod{flex-wrap:wrap}.mod .t{flex:1 0 calc(100% - 40px)}.mod select{width:100%}}
 .due{display:grid;grid-template-columns:1fr auto;gap:8px}.due select{width:auto}
 .inst{position:fixed;left:0;right:0;bottom:0;z-index:7;display:flex;align-items:center;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px)) 12px;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 14px rgba(0,0,0,.08)}
@@ -118,7 +118,7 @@ body.hasinst #s-app>.dati,body.hasinst #s-login{padding-bottom:calc(84px + env(s
 #stampa .fw{border:2px solid #000;padding:6px 10px;font-weight:700;font-size:17px;margin:0 0 8px}
 #stampa{-webkit-print-color-adjust:exact;print-color-adjust:exact}#stampa .fr,#stampa .fo{background:#b3261e;border-color:#b3261e;color:#fff;font-size:21px}#stampa .fo{background:#a85800;border-color:#a85800}
 #stampa table{width:100%;border-collapse:collapse}#stampa .fd th{text-align:left;font-weight:400;color:#444;width:150px;vertical-align:top;padding:3px 8px 3px 0}#stampa .fd td{padding:3px 0}
-#stampa .fa th{text-align:left;font-size:12px;color:#444;padding:4px 8px}#stampa .fa td{border:1px solid #999;padding:7px 8px}#stampa .fa small{display:block;color:#444;font-size:12px}#stampa .fq{width:54px;text-align:center!important}#stampa .fs{width:150px;text-align:center;font-weight:700}
+#stampa .fa th{text-align:left;font-size:12px;color:#444;padding:4px 8px}#stampa .fa td{border:1px solid #999;padding:7px 8px}#stampa .fa small{display:block;color:#444;font-size:12px}#stampa .ff td{padding:4px 8px;font-size:12px}#stampa .fq{width:54px;text-align:center!important}#stampa .fs{width:150px;text-align:center;font-weight:700}
 #stampa tr{break-inside:avoid}#stampa .si td{background:#ffe08a;font-weight:700;font-size:16px;border:2px solid #000}#stampa .si small{font-weight:400;color:#000}#stampa .fc{font-size:12px;margin:10px 0 0}#stampa .fn{font-size:11px;color:#444;margin-top:18px}}
 </style>
 <script>
@@ -153,7 +153,7 @@ document.addEventListener('keydown',function(e){if(P&&e.key==='Escape'){e.stopPr
 <div class="inst" id="inst" hidden><button type="button" class="inst-b" id="inst-b"><span aria-hidden="true">📲</span> Installa come app</button><button type="button" class="inst-x" id="inst-x" aria-label="Chiudi">×</button></div>
 <div class="instg" id="instg" role="dialog" aria-labelledby="instg-t" hidden><h3 id="instg-t">Installa come app</h3><div id="instg-b"></div><button type="button" class="btn main full" id="instg-ok">Ho capito</button></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="tendine.js?v=27s"></script>
-<script src="app.js?v=27s"></script>
+<script src="tendine.js?v=27t"></script>
+<script src="app.js?v=27t"></script>
 </body>
 </html>

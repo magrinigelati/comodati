@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-27s',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-27t',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -23,7 +23,7 @@ let ME=null,D=null,CODA=[],RIC=[],EVASE=null,MIEI=[],RIT=null,ARC=null,UT=null,A
 let tab='',cl=null,form=null,q='',pv='',mostra=60,ok='',okT='g',sub='da',qa='',fs='da',ft='',fo='data',fr={},sto={},storichi={},vecchi={},vecC={},attAp=null,CON=new Map(),conAp=false,VEC=new Map(),vecOk=false,VTUT=new Set(),ri=0;
 const RT={ritiro:'Ritiro da fare',riparazione:'Riparazione',sostituzione:'Sostituzione',consegna:'Consegna attrezzatura',nuovo:'Consegna a cliente nuovo',anomalia:'Anomalia da controllare'};
 const TAB={autista:[['cerca','Clienti'],['rich','Richieste'],['usc','Movimenti'],['miei','I miei ritiri']],agente:[['cerca','I miei clienti'],['rich','Richieste'],['usc','Movimenti'],['ver','Da verificare']],
- admin:[['cerca','Clienti'],['rich','Richieste'],['usc','Movimenti'],['rit','Ritiri'],['ver','Da verificare'],['vis','Visibilità'],['anom','Anomalie'],['ut','Utenti'],['file','File']]};
+ admin:[['cerca','Clienti'],['rich','Richieste'],['usc','Movimenti'],['rit','Ritiri'],['ver','Da verificare'],['mat','Banchi Ferrero'],['vis','Visibilità'],['anom','Anomalie'],['ut','Utenti'],['file','File']]};
 const RUOLI={admin:'Ufficio (amministratore)',autista:'Autista/Tecnico',agente:'Agente o padroncino'};
 const ST={da_inserire:['Da inserire','o'],inserito:['Inserito in Mexal','g'],contabilizzato:['Inserito e verificato','g'],annullato:['Annullato','']};
 const adm=()=>ME.ruolo==='admin',cli=c=>D.cli.get(c),cliR=c=>cli(c)||VEC.get(c);   // cliR: anche chi oggi non ha attrezzatura
@@ -45,7 +45,7 @@ $('#cambiapw').onclick=()=>{$('#menu').hidden=true;$('#p-back').hidden=false;sch
 $('#chi').onclick=()=>{const m=$('#menu');m.hidden=!m.hidden;$('#chi').setAttribute('aria-expanded',!m.hidden)};
 $('#aggiorna').onclick=async()=>{$('#menu').hidden=true;await svuotaCoda();await carica();vai()};
 $('#esci').onclick=async()=>{const n=CODA.length;if(n&&!await chiedi(`Hai ${n} invii ancora sul telefono. Restano salvati e partono quando rientri con questo utente. Esci lo stesso?`))return;
-  await sb.auth.signOut({scope:'local'});for(const k of ['me','elenco','rich','miei','con','vec'])await idb('kv','delete',k).catch(()=>{});location.reload()};
+  await sb.auth.signOut({scope:'local'});for(const k of ['me','elenco','rich','miei','con','vec','mat'])await idb('kv','delete',k).catch(()=>{});location.reload()};
 async function avvia(){
   let s=null;try{s=(await sb.auth.getSession()).data.session}catch(_){}
   const vecchio=await prendi('me');
@@ -66,14 +66,14 @@ async function avvia(){
 /* ---------- dati ---------- */
 async function carica(){
   try{
-    const [ve,el,ri,co,mi,rt]=await Promise.all([rpc('elenco_verifiche').catch(x=>{if(senzaRete(x))throw x;return{}}),rpc('elenco_comodati'),rpc('elenco_richieste'),rpc('elenco_contatti'),
+    const [ma,ve,el,ri,co,mi,rt]=await Promise.all([rpc('elenco_matricole').catch(x=>{if(senzaRete(x))throw x;return{}}),rpc('elenco_verifiche').catch(x=>{if(senzaRete(x))throw x;return{}}),rpc('elenco_comodati'),rpc('elenco_richieste'),rpc('elenco_contatti'),
       ME.ruolo==='autista'?sel(sb.from('ritiri').select(CAMPI).eq('autista',ME.id).order('ritirato_il',{ascending:false}).limit(100)):[],
       adm()?sel(sb.from('ritiri').select(CAMPI).eq('stato','da_inserire').order('ritirato_il',{ascending:false}).limit(1000)):null]);
-    contatti(co);verifiche(ve);tieni('ver',ve);RIC=ri;MIEI=mi;RIT=rt;ARC=EVASE=ANOM=IMP=US=UFF=null;storichi={};vecchi={};vecC={};IND=CERTI=NUOVI=COMP=null;OFF=false;letto=Date.now();monta(el);
+    contatti(co);verifiche(ve);tieni('ver',ve);matricole(ma);tieni('mat',ma);RIC=ri;MIEI=mi;RIT=rt;ARC=EVASE=ANOM=IMP=US=UFF=null;storichi={};vecchi={};vecC={};IND=CERTI=NUOVI=COMP=null;OFF=false;letto=Date.now();monta(el);
     tieni('elenco',{uid:ME.id,el,il:letto});tieni('rich',ri);tieni('con',co);tieni('miei',mi);
   }catch(x){
     const c=await prendi('elenco');OFF=true;
-    if(c?.uid===ME.id){letto=c.il;monta(c.el);RIC=await prendi('rich')||[];contatti(await prendi('con')||[]);verifiche(await prendi('ver')||{});MIEI=await prendi('miei')||[];RIT=RIT||[]}
+    if(c?.uid===ME.id){letto=c.il;matricole(await prendi('mat')||{});monta(c.el);RIC=await prendi('rich')||[];contatti(await prendi('con')||[]);verifiche(await prendi('ver')||{});MIEI=await prendi('miei')||[];RIT=RIT||[]}
     else monta({clienti:[],righe:[],tipi:{}});
     if(!senzaRete(x)){ok='I dati non si sono caricati: '+e(x.message||x);okT='r'}
   }}
@@ -138,8 +138,18 @@ function monta(el){
   DIV=new Set(el.divisi||[]);  const m=new Map();for(const x of el.clienti)m.set(x[0],nuovoCli(x));
   // ved=false: accessorio nascosto dall'ufficio, l'autista lo trova solo nella scheda di ritiro
   for(const [cod,fonte,art,d,tipo,q,rit,cons,ind,ved] of el.righe){const c=m.get(cod);if(c)(ved===false&&!adm()?c.nas:c.a).push({i:c.a.length,cod:c.vero,loc:c.div?c.loc:null,fonte,art,d,tipo,q,rit,cons,ind:ind||c.ind,alt:!!ind})}
-  for(const c of m.values())c.k=norm([c.vero,c.nome,c.ind,c.loc,c.tel,c.a.map(a=>a.art+' '+a.d).join(' ')].join(' '));
+  colloca([...m.values()]);
+  for(const c of m.values())c.k=norm([c.vero,c.nome,c.ind,c.loc,c.tel,c.a.map(a=>a.art+' '+a.d+' '+(a.mat||[]).map(x=>x.m+' '+x.f).join(' ')).join(' ')].join(' '));
   D={cli:m,tipi:el.tipi||{},agg:el.aggiornato||{}}}
+// matricole dei banchi Ferrero: ognuna va sulla riga del suo cliente, prima dove combacia l'indirizzo e poi dove c'e' posto. Comandano le giacenze
+let MAT={art:new Set(),l:[]};
+const matricole=v=>{MAT={art:new Set(v.articoli||[]),l:(v.righe||[]).map(([id,m,f,art,st,cod,ind,loc,dal,bolla,ctl,nota])=>({id,m,f:f||'',art,st,cod,ind,loc,dal,bolla,ctl,nota}))}};
+function colloca(cc){
+  const g=new Map(),add=(k,x)=>g.has(k)?g.get(k).push(x):g.set(k,[x]);
+  for(const c of cc)for(const a of c.a){if(MAT.art.has(a.art)){a.mat=[];a.cl=c;add(a.cod+'|'+a.art,a)}}
+  for(const x of MAT.l){x.a=null;if(x.st!=='cliente')continue;const r=g.get(x.cod+'|'+x.art);if(r)x.a=r.find(a=>a.ind===x.ind&&(a.loc===null||a.loc===x.loc)&&a.mat.length<a.q+a.cons-a.rit)||null;if(x.a)x.a.mat.push(x)}
+  for(const x of MAT.l)if(x.st==='cliente'&&!x.a){const r=g.get(x.cod+'|'+x.art);if(r){x.a=r.find(a=>a.mat.length<a.q+a.cons-a.rit)||r[0];x.a.mat.push(x)}}}
+const mancaM=a=>a.mat?Math.max(0,resta(a)-a.mat.length):0,troppeM=a=>a.mat?Math.max(0,a.mat.length-Math.max(0,resta(a))):0;
 const inCoda=a=>CODA.filter(x=>x.tipo==='ritiro'&&vero(x.p.cod)===a.cod&&(a.loc===null||x.p.localita===a.loc)&&x.p.articolo===a.art&&x.p.fonte===a.fonte&&x.p.indirizzo===a.ind).reduce((s,x)=>s+x.p.quantita,0);
 const resta=a=>a.q+a.cons-a.rit-inCoda(a);
 
@@ -250,9 +260,14 @@ async function quando(i){
   el.innerHTML=m.map(x=>`<small>${bdg(x[1]==='R'?'Ritirato':'Consegnato',x[1]==='R'?'':'g')} il ${dt(x[0])}${x[5]>1?', '+x[5]+' pezzi':''}, bolla ${e(x[2].split('/').slice(1).join('/'))}</small>`).join('')
    +(!m.length?`<small>Nessuna consegna ${da==='2017'?'dal 2017':'da '+da} a oggi: è qui da prima.</small>`:pr>0?`<small>${pr===1?'1 pezzo risulta arrivato':pr+' pezzi risultano arrivati'} prima ${da==='2017'?'del 2017':'di '+da}.</small>`:'')}
 function apriAtt(t){const i=+t.dataset.att,ap=attAp===i;for(const x of $$('[data-att]')){x.setAttribute('aria-expanded','false');x.querySelector('.qd').hidden=true}attAp=ap?null:i;if(!ap){t.setAttribute('aria-expanded','true');quando(i)}}
+const puoM=()=>adm()||ME.ruolo==='autista',nomeM=x=>`<span class="mt">${e(x.m)}</span>${x.f?', '+e(x.f):''}`;
+function vMatA(a){if(!a.mat)return '';const n=mancaM(a);
+  return a.mat.map(x=>`<small>Matricola ${nomeM(x)}${x.ctl?' '+bdg('Da controllare','o'):''}${adm()?` <button class="lk" data-medit="${x.id}">Modifica</button>`:''}</small>`).join('')
+   +(troppeM(a)?`<small class="er">${a.mat.length} matricole per ${Math.max(0,resta(a))} banch${resta(a)===1?'o':'i'}: una è rientrata</small>`:'')
+   +(n?`<small class="ma">${n===1?'Matricola mancante':n+' matricole mancanti'}</small>${puoM()&&!OFF?`<button class="btn mb" data-mnew="${a.i}">Inserisci la matricola</button>`:''}`:'')}
 function rigaAtt(a){const w=a.rit+inCoda(a),re=resta(a),k=!cli(cl)?.div,ap=k&&attAp===a.i;
   return `<div class="row"><span class="q" ${re<0?'style="color:var(--red)"':''}>${re}</span><span class="t"${k?` role="button" tabindex="0" data-att="${a.i}" aria-expanded="${ap}"`:''}><b>${e(a.d)}</b><small>${e(D.tipi[a.tipo]||a.tipo)}, ${e(a.art)}${a.fonte==='ferrero'?', proprietà Ferrero':''}</small>${a.alt?`<small>presso ${e(a.ind)}</small>`:''}
-  ${w?`<small>${w} già ritirat${w>1?'i':'o'}, ancora da scaricare in Mexal</small>`:''}${a.cons>0?`<small>${a.cons} consegnat${a.cons>1?'i':'o'} da poco, non ancora nel file Mexal</small>`:a.cons<0?`<small>${-a.cons} res${a.cons<-1?'i':'o'} con bolla, non ancora nel file Mexal</small>`:''}${a.q<0?'<small>quantità negativa: errore in Mexal</small>':''}${k?`<span class="qd" data-quando="${a.i}"${ap?'':' hidden'}></span>`:''}</span>
+  ${w?`<small>${w} già ritirat${w>1?'i':'o'}, ancora da scaricare in Mexal</small>`:''}${a.cons>0?`<small>${a.cons} consegnat${a.cons>1?'i':'o'} da poco, non ancora nel file Mexal</small>`:a.cons<0?`<small>${-a.cons} res${a.cons<-1?'i':'o'} con bolla, non ancora nel file Mexal</small>`:''}${a.q<0?'<small>quantità negativa: errore in Mexal</small>':''}${vMatA(a)}${k?`<span class="qd" data-quando="${a.i}"${ap?'':' hidden'}></span>`:''}</span>
   ${ME.ruolo==='autista'&&a.tipo!=='accessorio'?(re>0?`<button class="btn main" data-form="${a.i}">Ritira</button>`:bdg('Già ritirato','o')):a.fonte==='ferrero'?bdg('Ferrero'):''}</div>`}
 function vCliente(){
   const c=cli(cl);if(!c)return vuoto('Cliente non più in elenco');const pri=c.a.filter(a=>a.tipo!=='accessorio'),acc=c.a.filter(a=>a.tipo==='accessorio'),k=CON.get(c.cod)||['','','','',''];
@@ -301,7 +316,7 @@ function vRitiro(){
   ${inp('cmail','Mail del cliente per la ricevuta (facoltativa)','email')}<p class="nota">Riceve la ricevuta in PDF, con la foto e le due firme.</p>
   ${c?RIC.filter(x=>x.cod===c.cod&&!x.fatta_il&&['ritiro','sostituzione'].includes(x.tipo)&&(!x.presa_nome||x.presa_mia)).map(x=>`<div class="avv g"><b>${RT[x.tipo]}</b> chiesto da ${e(x.utente_nome)}: ${e(x.attrezzature.join(', '))}<label class="sp"><input type="checkbox" data-rfat="${x.id}" ${x.tipo==='ritiro'&&x.attrezzature.length===1&&(!a||x.attrezzature[0]===a.d)?'checked':''}> Con questo ritiro la richiesta è completa</label></div>`).join(''):''}
   <p class="err" id="err" role="alert"></p><button class="btn main full" id="inviaR">Conferma il ritiro</button></div>`}
-function mats(){const n=+($('#cq')?.value||1),p=$$('#mats input[type=text]').map(x=>x.value);$('#mats').innerHTML=Array.from({length:n},(_,i)=>`<div class="f"><label for="mat${i}">Matricola${n>1?' del banco '+(i+1):''}</label><input type="text" id="mat${i}" autocapitalize="characters" autocomplete="off" value="${e(p[i]||'')}"><label class="sp"><input type="checkbox" id="ill${i}"> Illeggibile o mancante</label></div>`).join('')}
+function mats(){const n=+($('#cq')?.value||1),p=$$('#mats input[type=text]').map(x=>x.value);$('#mats').innerHTML=Array.from({length:n},(_,i)=>`<div class="f"><label for="mat${i}">Matricola${n>1?' del banco '+(i+1):''}</label><input type="text" id="mat${i}" autocapitalize="characters" autocomplete="off" value="${e(p[i]||'')}">${fa?.mat?.length?`<div class="az" style="margin:6px 0 0"><small class="nota" style="margin:0">Qui ci risulta:</small>${fa.mat.map(x=>`<button type="button" class="btn" data-mset="${i}" data-v="${e(x.m)}">${e(x.m)}</button>`).join('')}</div>`:''}<label class="sp"><input type="checkbox" id="ill${i}"> Illeggibile o mancante</label></div>`).join('')}
 // riquadro dove si firma col dito: data-ok vale 1 quando c'e' un segno
 function tela(c,puli){const x=c.getContext('2d');c.width=c.clientWidth*1.5;c.height=210;x.scale(1.5,1.5);x.lineWidth=2.2;x.lineCap='round';x.strokeStyle='#14243a';let g=0;
   const p=v=>{const b=c.getBoundingClientRect();return[v.clientX-b.left,v.clientY-b.top]};
@@ -804,7 +819,7 @@ function vUt(){if(!UT){sel(sb.from('profili').select('*').order('nome')).then(x=
   if(fu)return `<button class="btn" data-ufine>Annulla</button><div class="card" style="margin-top:10px"><h3>${fu.id?e(fu.nome):'Nuovo utente'}</h3>${fu.id?`<p class="nota">Nome utente: ${e(fu.username)}</p>`:inp('unome','Nome e cognome')+inp('uuser','Nome utente, senza spazi (es. RossiMario)')}${cam(fu)}<p class="err" id="err" role="alert"></p><button class="btn main full" data-usalva>${fu.id?'Salva':'Crea l\'utente'}</button></div>`;
   return `${pwNuova}<button class="btn main full" style="margin:0 0 10px" data-unuovo>Nuovo utente</button>`+UT.map(u=>`<div class="card"><div class="az" style="margin:0;justify-content:space-between"><h3>${e(u.nome)}</h3>${u.attivo?bdg(RUOLI[u.ruolo]):bdg('Disattivato','r')}</div><p class="nota">Nome utente: ${e(u.username)}${u.ruolo==='admin'?'':'<br>Vede i clienti di: '+e([...u.agenti_mexal,...u.ruolo==='autista'?['clienti dell\'ufficio spuntati in Visibilità']:[]].join(', ')||'nessun agente')}</p><div class="az"><button class="btn" data-umod="${u.id}">Modifica</button><button class="btn" data-upw="${u.id}">Nuova password</button>${u.id===ME.id?'':`<button class="btn" data-ust="${u.id}">${u.attivo?'Disattiva':'Riattiva'}</button>`}</div></div>`).join('')+`<div class="card"><h3>Backup dei dati</h3><p class="nota">Scarica uno zip con tutte le tabelle del portale e le foto dei ritiri. Non contiene password.</p><button class="btn" data-backup>Scarica backup dati</button><p class="nota" id="bk" role="status"></p></div>`}
 /* backup dei dati (solo admin): tabelle in CSV e JSON, foto e firme dei ritiri */
-const BK={profili:'id',clienti_nuovi:'cod',anagrafica:'cod',clienti_autisti:'cod',clienti_agenti:'cod',agenti_corretti:'cod',fatturati:'cod',verifiche:'id',contatti:'cod',tipi:'tipo',impostazioni:'chiave',articoli:'codice',agenti:'codice',importazioni:'id',comodati:'id',movimenti:'id',ritiri:'id',richieste:'id'};
+const BK={profili:'id',clienti_nuovi:'cod',anagrafica:'cod',clienti_autisti:'cod',clienti_agenti:'cod',agenti_corretti:'cod',fatturati:'cod',verifiche:'id',contatti:'cod',tipi:'tipo',impostazioni:'chiave',articoli:'codice',agenti:'codice',importazioni:'id',comodati:'id',movimenti:'id',ritiri:'id',richieste:'id',matricole:'id',matricole_storia:'id'};
 function csv(rr){if(!rr.length)return '';const k=Object.keys(rr[0]),c=v=>{const t=v==null?'':typeof v==='object'?JSON.stringify(v):String(v);return /[";\n\r]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t};return '\ufeff'+[k.join(';'),...rr.map(r=>k.map(x=>c(r[x])).join(';'))].join('\r\n')}
 async function fileRitiri(c=''){let out=[];for(let da=0;;da+=1000){const l=await sel(sb.storage.from('ritiri').list(c,{limit:1000,offset:da}));for(const f of l){const p=c?c+'/'+f.name:f.name;if(f.id==null)out=out.concat(await fileRitiri(p));else if(!f.name.startsWith('.'))out.push(p)}if(l.length<1000)return out}}
 async function backup(dì){
@@ -829,11 +844,64 @@ async function salvaUt(b){const er=m=>$('#err').textContent=m,ruolo=$('#uruolo')
   try{if(fu.id)await gestione({azione:'modifica',id:fu.id,ruolo,agenti_mexal:ag});else{const nome=$('#unome').value.trim(),username=$('#uuser').value.trim();if(!nome)throw Error('Scrivi nome e cognome.');const r=await gestione({azione:'crea',nome,username,ruolo,agenti_mexal:ag});pwNuova=mostraPw(nome,username,r.password)}UT=fu=null;vai()}catch(x){b.disabled=false;er(x.message)}}
 
 /* ---------- disegno ed eventi ---------- */
-const VISTE={usc:vUsc,cerca:vCerca,ver:vVer,rich:vRich,miei:vMiei,rit:vRit,file:vFile,anom:vAnom,vis:vVis,ut:vUt};
+/* ---------- banchi Ferrero: matricola e posizione di ognuno ---------- */
+let ms='cli',mq='',mfm=null,mSto={};
+const MSED='Magazzino Magrini e Ceci, Via Norvegia 5',daCtl=x=>!!x.ctl||x.st==='cliente'&&(!x.a||troppeM(x.a)>0);
+const nomeArt=c=>{for(const x of D.cli.values())for(const a of x.a)if(a.art===c)return a.d;return{CONSERV130:'POZZETTO ICE CUBE 100 FERRERO',CONSERV132:'CONSERVATORE VIC2204 FERRERO',CONSERV138:'CONSERVATORE ICE CUBE 100 FERRERO',ESPOS76:'ESPOSITORE GLEE X-SLIM FERRERO'}[c]||c};
+// una riga per banco: prima le giacenze, e su ognuna la matricola se c'e'
+function banchiF(){
+  const cl=[],o=[];for(const c of D.cli.values())for(const a of c.a){if(!a.mat)continue;for(const x of a.mat)cl.push({c,a,x});for(let i=0;i<mancaM(a);i++)cl.push({c,a,x:null})}
+  cl.sort((p,q)=>p.c.loc.localeCompare(q.c.loc)||p.c.nome.localeCompare(q.c.nome));for(const x of MAT.l)if(x.st!=='cliente'||!x.a)o.push({c:null,a:null,x});return{cl,o}}
+function listaF(){
+  const {cl,o}=banchiF(),k=norm(mq).trim().split(/\s+/).filter(Boolean),t={cli:cl,no:cl.filter(r=>!r.x),mag:o.filter(r=>r.x.st==='magazzino'),ctl:[...cl,...o].filter(r=>r.x&&daCtl(r.x))},n={};for(const i in t)n[i]=t[i].length;
+  const chiave=r=>norm([r.x?.m,r.x?.f,r.x?.ctl,r.x?.nota,r.a?.d,r.a?.art||r.x?.art,r.c?r.c.vero+' '+r.c.nome+' '+r.a.ind+' '+r.c.loc+' '+r.c.prov+' '+r.c.ag:r.x.st==='ferrero'?'riconsegnata ferrero':'magazzino'].join(' '));
+  // chi cerca una matricola la trova ovunque sia, anche in magazzino o gia' riconsegnata
+  const base=k.length?(ms==='cli'?[...cl,...o]:t[ms]):t[ms];return{n,l:base.filter(r=>k.every(w=>chiave(r).includes(w)))}}
+const doveF=r=>r.c?[r.a.ind,r.c.loc].filter(Boolean).join(', ')+(r.c.prov?` (${r.c.prov})`:''):r.x.st==='ferrero'?'Riconsegnato a Ferrero':r.x.st==='magazzino'?'In magazzino da noi':'Non è nelle giacenze';
+function vMatr(){
+  const {n,l}=listaF();
+  return `<div class="kpi fasi">${[['cli','Presso i clienti'],['no','Senza matricola'],['mag','In magazzino'],['ctl','Da controllare']].map(([s,t])=>`<button data-ms="${s}" aria-pressed="${ms===s}"><b>${nr(n[s])}</b>${t}</button>`).join('')}</div>
+  <input type="search" id="mq" value="${e(mq)}" placeholder="Matricola, codice Ferrero, cliente o paese" aria-label="Cerca un banco Ferrero">
+  <p class="nota">${{cli:'Banchi che risultano adesso ai clienti secondo le giacenze del portale. Se scrivi una matricola la trovi anche in magazzino.',no:'Al cliente risulta il banco, ma non sappiamo quale: si legge dalla targhetta, anche al primo passaggio.',mag:'Matricole rientrate o mai uscite. Quando un banco riparte, la scegli da qui.',ctl:'Qui c\'è qualcosa che non torna. Tocca la riga per sistemarla.'}[ms]}</p>
+  <div class="az"><button class="btn" data-mxls ${l.length?'':'disabled'}>Scarica in Excel</button><button class="btn" data-mstampa ${l.length?'':'disabled'}>Stampa</button></div>
+  <p class="nota"><b>${nr(l.length)} banch${l.length===1?'o':'i'}</b></p>
+  ${l.length?`<div class="list">${l.slice(0,mostra).map(r=>`<button class="row" ${r.x?`data-medit="${r.x.id}"`:`data-mnew="${r.a.i}" data-mcl="${e(r.c.cod)}"`}><span class="t">${r.x?`<b>${e(r.x.m)}</b>${r.x.f?`<small>Codice Ferrero ${e(r.x.f)}</small>`:''}`:'<b class="ma">Matricola da inserire</b>'}<small>${e(r.a?r.a.d:nomeArt(r.x.art))}</small>${r.c?`<small class="nt"><b>${e(r.c.nome)}</b></small>`:''}<small>${e(doveF(r))}${r.x?.dal?`, dal ${dt(r.x.dal)}`:''}</small>${r.x&&r.x.a&&troppeM(r.x.a)?`<small class="er">Al cliente ${resta(r.x.a)>0?`risult${resta(r.x.a)===1?'a 1 banco':'ano '+resta(r.x.a)+' banchi'}, ma le matricole sono ${r.x.a.mat.length}`:'non risultano più banchi'}</small>`:''}${r.x?.ctl?`<small class="er">${e(r.x.ctl)}</small>`:''}</span></button>`).join('')}</div>`:vuoto(mq?'Nessun banco trovato':'Nessun banco')}
+  ${l.length>mostra?'<button class="btn full" data-altri>Mostra altri</button>':''}`}
+// scheda di una matricola: nuova (mfm.a) o da correggere (mfm.x)
+function apriM(x,a){mfm={x,a,da:tab};form='mat';vai();if(x&&!OFF)rpc('storia_matricola',{p_id:x.id}).then(l=>{mSto[x.id]=l;const h=$('#msto');if(h&&mfm?.x===x)h.innerHTML=vStoM(l)}).catch(()=>{})}
+const vStoM=l=>l.length?`<div class="sez">La sua storia</div><dl class="kv">${l.map(([il,n,t])=>`<dt>${dt(il)}</dt><dd>${e(t)}${n&&!/^(Portale|Elenco Ferrero)$/.test(n)?`<small style="display:block;color:var(--muted);font-weight:400">${e(n)}</small>`:''}</dd>`).join('')}</dl>`:'';
+function vMat1(){
+  const {x,a}=mfm,c=a?.cl,ma=!x&&adm()?MAT.l.filter(y=>y.st==='magazzino'&&y.art===a.art).sort((p,q)=>p.m.localeCompare(q.m)):[];
+  return `<button class="btn" data-annulla>Annulla</button><div class="card" style="margin-top:10px"><h3>${x?'Matricola '+e(x.m):'Inserisci la matricola'}</h3>
+  <dl class="kv"><dt>Modello</dt><dd>${e(a?a.d:nomeArt(x.art))}</dd>${c?`<dt>Cliente</dt><dd><button class="lk" style="padding:0" data-cl="${e(c.cod)}">${e(c.nome)}</button><br>cod. ${e(c.vero)}</dd>`:''}<dt>Dove</dt><dd>${e(doveF({c,a,x}))}</dd>${x?.dal?`<dt>Dal</dt><dd>${dt(x.dal)}${x.bolla?', bolla '+e(x.bolla.split('/').slice(1).join('/')):''}</dd>`:''}</dl>
+  ${x?.ctl?`<div class="avv"><b>Da controllare</b><br>${e(x.ctl)}<div class="az"><button class="btn" data-maz="ok">Controllata, va bene</button></div></div>`:''}
+  ${ma.length?`<div class="f"><label for="msel">Scegli tra quelle in magazzino</label><select id="msel"><option value="">Nessuna, la scrivo io</option>${ma.map(y=>`<option value="${e(y.m)}">${e(y.m)}${y.f?', '+e(y.f):''}</option>`).join('')}</select></div>`:''}
+  <div class="f"><label for="mm">Matricola (o codice Ferrero)</label><input type="text" id="mm" value="${e(x?.m||'')}" autocapitalize="characters" autocomplete="off" placeholder="Es. 23EE20000" maxlength="30"></div>
+  <div class="f"><label for="mf">Codice Ferrero (facoltativo)</label><input type="text" id="mf" value="${e(x?.f||'')}" autocapitalize="characters" autocomplete="off" placeholder="Es. VEP0000" maxlength="20"></div>
+  ${adm()?`<div class="f"><label for="mn">Nota (facoltativa)</label><input type="text" id="mn" value="${e(x?.nota||'')}" autocomplete="off" maxlength="300"></div>`:''}
+  <p class="err" id="err" role="alert"></p><button class="btn main full" data-msalva>Salva</button>
+  ${x&&x.st!=='magazzino'?'<button class="btn full" data-maz="magazzino">Il banco è rientrato in magazzino</button>':''}${x&&x.st!=='ferrero'?'<button class="btn full" data-maz="ferrero">Riconsegnato a Ferrero</button>':''}
+  <div id="msto">${x&&mSto[x.id]?vStoM(mSto[x.id]):''}</div></div>`}
+async function salvaM(b,sposta){
+  const {x,a}=mfm,er=m=>$('#err').textContent=m,m=$('#mm').value.trim(),f=$('#mf').value.trim(),nota=$('#mn')?.value.trim()||'';if(!m)return er('Scrivi la matricola che leggi sulla targhetta.');
+  b.disabled=true;er('');
+  try{const r=await rpc('salva_matricola',{p:x?{id:x.id,matricola:m,cod_ferrero:f,nota}:{matricola:m,cod_ferrero:f,nota,cod:a.cod,articolo:a.art,indirizzo:a.ind,localita:a.cl.loc,sposta:!!sposta}});
+    if(r.altrove){if(await chiedi(`La matricola ${m.toUpperCase()} risulta ${r.altrove}. La sposto qui?`,'Sì, è qui','No'))return salvaM(b,true);b.disabled=false;return}
+    await fineM('Matricola salvata.')}catch(y){b.disabled=false;er(senzaRete(y)?'Serve la linea per salvare la matricola.':y.message)}}
+async function fineM(t){form=mfm=null;mSto={};await carica();ok=t;okT='g';vai()}
+const righeXls=l=>l.map(r=>({Matricola:r.x?.m||'da rilevare','Codice Ferrero':r.x?.f||'',Modello:r.a?r.a.d:nomeArt(r.x.art),Ubicazione:r.c?r.c.nome:r.x.st==='ferrero'?'Riconsegnato a Ferrero':r.x.st==='magazzino'?MSED:'',Indirizzo:r.c?r.a.ind:r.x.st==='magazzino'?'VIA NORVEGIA 5':'','Località':r.c?r.c.loc:r.x.st==='magazzino'?'ROSETO DEGLI ABRUZZI':'',Prov:r.c?r.c.prov:r.x.st==='magazzino'?'TE':'','Codice cliente':r.c?r.c.vero:'','Consegnato il':dt(r.x?.dal),DDT:r.x?.bolla?r.x.bolla.split('/').slice(1).join('/'):''}));
+const NOMEF={cli:'presso i clienti',no:'senza matricola',mag:'in magazzino',ctl:'da controllare'};
+async function xlsM(b){const t=b.textContent;b.disabled=true;b.textContent='Preparo…';
+  try{await script(XLS);const s=XLSX.utils.json_to_sheet(righeXls(listaF().l)),w=XLSX.utils.book_new();s['!cols']=[16,15,38,34,28,24,6,15,14,10].map(wch=>({wch}));s['!autofilter']={ref:s['!ref']};XLSX.utils.book_append_sheet(w,s,'Banchi Ferrero');XLSX.writeFile(w,`Banchi Ferrero ${NOMEF[ms]} ${iso(new Date())}.xlsx`);b.textContent='Scaricato, lo trovi nei Download'}
+  catch(_){b.textContent=navigator.onLine?'Non riuscito, riprova':'Serve la linea'}setTimeout(()=>{b.disabled=false;b.textContent=t},3000)}
+async function stampaM(){$('#stampa')?.remove();const l=righeXls(listaF().l),f=document.createElement('div');f.id='stampa';
+  f.innerHTML=`<div class="ft"><img src="img/logo-carta.png" alt=""><div><b>MAGRINI R. &amp; CECI G. S.n.c.</b><br>Via Norvegia, 5 - 64026 Roseto degli Abruzzi (TE)<br>Tel. 085 8941066</div></div><h1>Banchi Ferrero ${NOMEF[ms]}</h1><p>${nr(l.length)} banchi, situazione al ${dt(iso(new Date()))}</p><table class="fa ff"><tr><th>Matricola</th><th>Modello</th><th>Ubicazione</th></tr>${l.map(r=>`<tr><td><b>${e(r.Matricola)}</b><small>${e(r['Codice Ferrero'])}</small></td><td>${e(r.Modello)}</td><td>${e(r.Ubicazione)}<small>${e([r.Indirizzo,r['Località']].filter(Boolean).join(', '))}${r.Prov?` (${e(r.Prov)})`:''}</small></td></tr>`).join('')}</table>`;
+  document.body.append(f);try{await f.querySelector('img').decode()}catch(_){f.querySelector('img').remove()}const t=document.title;document.title='Banchi Ferrero '+NOMEF[ms];window.print();document.title=t}
+const VISTE={mat:vMatr,usc:vUsc,cerca:vCerca,ver:vVer,rich:vRich,miei:vMiei,rit:vRit,file:vFile,anom:vAnom,vis:vVis,ut:vUt};
 function linea(){const l=$('#linea'),n=CODA.length,off=OFF||!navigator.onLine;l.hidden=!off&&!n;l.textContent=[off?`Senza linea: vedi i dati salvati${letto?' il '+dto(letto):''}.`:'',n?`${n} ${n===1?'invio aspetta':'invii aspettano'} sul telefono.`:''].filter(Boolean).join(' ')}
 function avviso(x){ok=senzaRete(x)?'Serve la linea per questa operazione.':e(x.message||x);okT='r';disegna()}
 // mentre si scrive in una ricerca il campo resta lo stesso e cambia solo il resto: se si ricrea, la tastiera Android perde lettere
-const CERCHE=['q','vq','cercap','qa','visq','uq','aq','ufq'];
+const CERCHE=['mq','q','vq','cercap','qa','visq','uq','aq','ufq'];
 function metti(h){
   const m=$('#m'),c=document.activeElement,t=document.createElement('template');
   if(c&&m.contains(c)&&CERCHE.includes(c.id)){
@@ -855,23 +923,23 @@ function frecce(){const t=$('#tabs'),sx=$('.tfr.sx'),dx=$('.tfr.dx'),ag=()=>{sx.
 let okU=null;
 function disegna(){
   const y0=scrollY;
-  linea();const nn={rit:RIT?.length,rich:adm()?RIC.filter(x=>['da','prep'].includes(fase(x))||fase(x)==='fatte'&&(!conBolla(x)&&!x.uscita_bolla||x.uscita)).length:0,miei:CODA.length,ver:segnalati().length,cerca:adm()?nComp():0};
+  linea();const nn={rit:RIT?.length,rich:adm()?RIC.filter(x=>['da','prep'].includes(fase(x))||fase(x)==='fatte'&&(!conBolla(x)&&!x.uscita_bolla||x.uscita)).length:0,miei:CODA.length,ver:segnalati().length,mat:adm()&&MAT.art.size?listaF().n.no:0,cerca:adm()?nComp():0};
   if(adm()&&!COMP)caricaComp().then(()=>{if(nComp()&&form===null&&!cl&&!pre)disegna()});
   $('#tabs').innerHTML=TAB[ME.ruolo].map(([k,t])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${t}${nn[k]?`<span class="n">${nn[k]}</span>`:''}</button>`).join('');
   frecce();
-  const v=form==='rich'?vRichN:form==='anag'?vAnag:form==='comp'?vCompila:form!==null?vRitiro:cl?vCliente:VISTE[tab];
+  const v=form==='rich'?vRichN:form==='anag'?vAnag:form==='comp'?vCompila:form==='mat'?vMat1:form!==null?vRitiro:cl?vCliente:VISTE[tab];
   // un caricamento che finisce subito dopo ridisegna la pagina: il messaggio appena mostrato deve restare
   const qui=[tab,cl,form].join();if(ok)okU={t:ok,c:okT,q:qui,il:Date.now()};else if(okU&&okU.q===qui&&Date.now()-okU.il<3000){ok=okU.t;okT=okU.c}
   metti((ok?`<div class="avv ${okT}" role="status">${ok}</div>`:'')+avvPosta()+v());ok='';okT='g';
   $$('[data-mis]').forEach(x=>x.indeterminate=true);instAgg();
-  if(form==='rich'){rcli();rdyn();rcon()}else if(form==='anag'||form==='comp');else if(form!==null){foto=[];rifirma=false;mats();tela($('#firma'),$('#puli'));miaFirma()}else if(cl&&cli(cl)&&!cli(cl).div){vStorico();if(attAp!==null)quando(attAp)}
+  if(form==='rich'){rcli();rdyn();rcon()}else if(['anag','comp','mat'].includes(form));else if(form!==null){foto=[];rifirma=false;mats();tela($('#firma'),$('#puli'));miaFirma()}else if(cl&&cli(cl)&&!cli(cl).div){vStorico();if(attAp!==null)quando(attAp)}
   segui(y0)}
 /* ---------- tasto e gesto Indietro del telefono: ogni schermata e' una voce della cronologia ----------
    Sotto a tutto c'e' una voce "base": arrivarci vuol dire essere sulla prima schermata, e si esce solo con un secondo Indietro.
    Le voci si aggiungono solo dopo un tocco: Chrome salta quelle aggiunte da sole. */
 let MUTO=0,tBase=0;
 history.scrollRestoration='manual';if(history.state?.nav)history.replaceState(null,'');
-const nav=()=>{const s={tab,cl,form,fu:fu?1:0,pre:pre?1:0,con:conAp,sub:tab==='rit'?sub:'',vs,vq,VF:{...VF},q,pv,FL:{...FL},mostra};return{s,k:JSON.stringify([tab,cl,form,s.fu,s.pre,s.con,s.sub,tab==='ver'?vs:''])}};
+const nav=()=>{const s={tab,cl,form,fu:fu?1:0,pre:pre?1:0,con:conAp,sub:tab==='rit'?sub:'',ms,mq,vs,vq,VF:{...VF},q,pv,FL:{...FL},mostra};return{s,k:JSON.stringify([tab,cl,form,s.fu,s.pre,s.con,s.sub,tab==='ver'?vs:''])}};
 const muovi=n=>{MUTO++;history.go(n)};
 function segui(y){
   if(MUTO||!ME)return;const h=history.state,x=nav();
@@ -895,10 +963,10 @@ addEventListener('popstate',async v=>{
   if(pre&&occupato)return muovi(1);
   if(form!==null){muovi(1);if(await pulito()){form=null;vai()}return}
   if(h.base){avvisoUscita(true);clearTimeout(tBase);tBase=setTimeout(()=>{avvisoUscita(false);if(history.state?.base)muovi(1)},2500);return}
-  const s=h.s;tab=TAB[ME.ruolo].some(t=>t[0]===s.tab)?s.tab:TAB[ME.ruolo][0][0];cl=s.cl;form=fu=pre=null;conAp=verAp=false;pwNuova='';if(s.sub)sub=s.sub;q=s.q;pv=s.pv;FL={...FL0,...s.FL};vs=s.vs;vq=s.vq;VF={...s.VF};mostra=s.mostra;
+  const s=h.s;tab=TAB[ME.ruolo].some(t=>t[0]===s.tab)?s.tab:TAB[ME.ruolo][0][0];cl=s.cl;form=fu=pre=null;conAp=verAp=false;pwNuova='';if(s.sub)sub=s.sub;ms=s.ms||'cli';mq=s.mq||'';q=s.q;pv=s.pv;FL={...FL0,...s.FL};vs=s.vs;vq=s.vq;VF={...s.VF};mostra=s.mostra;
   disegna();scrollTo(0,h.y||0)});
 function vai(){disegna();scrollTo(0,0)}
-const pulito=async()=>form===null||chiedi(form==='anag'||form==='comp'?'Lasci senza salvare?':'Lasci la scheda senza inviarla?','Sì, lascia','Resta qui');
+const pulito=async()=>form===null||form==='mat'&&(!$('#mm')||$('#mm').value===(mfm.x?.m||'')&&$('#mf').value===(mfm.x?.f||''))||chiedi(['anag','comp','mat'].includes(form)?'Lasci senza salvare?':'Lasci la scheda senza inviarla?','Sì, lascia','Resta qui');
 document.addEventListener('click',async v=>{
   const at=ME&&!v.target.closest('button,a')&&v.target.closest('[data-att]');if(at)return apriAtt(at);
   const b=v.target.closest('button');if(!b||!ME)return;const d=b.dataset;
@@ -908,6 +976,14 @@ document.addEventListener('click',async v=>{
   else if('altri'in d){mostra+=100;disegna()}
   else if(d.gr){tab='cerca';cl=null;q=d.gr;pv='';for(const k in FL)FL[k]='';mostra=60;vai()}
   else if(d.vs){vs=d.vs;mostra=60;vai()}
+  else if(d.ms){ms=d.ms;mostra=60;disegna()}
+  else if(d.medit){const x=MAT.l.find(y=>y.id===+d.medit);if(x)apriM(x,x.a)}
+  else if(d.mnew){const c=cli(d.mcl||cl),a=c?.a[+d.mnew];if(a)apriM(null,a)}
+  else if('msalva'in d)await salvaM(b);
+  else if(d.mset){$('#mat'+d.mset).value=d.v;$('#ill'+d.mset).checked=false}
+  else if('mxls'in d)await xlsM(b);
+  else if('mstampa'in d)await stampaM();
+  else if(d.maz){const t={ok:'',magazzino:'Il banco è rientrato in magazzino?',ferrero:'Il banco è stato riconsegnato a Ferrero?'}[d.maz];if(t&&!await chiedi(t,'Sì','No'))return;b.disabled=true;await rpc('azione_matricola',{p_id:mfm.x.id,p_azione:d.maz});await fineM({ok:'Segnata come controllata.',magazzino:'Segnata in magazzino.',ferrero:'Segnata come riconsegnata a Ferrero.'}[d.maz])}
   else if('segap'in d){segAp=!segAp;disegna()}
   else if('cerap'in d){cerAp=!cerAp;disegna()}
   else if('vfil'in d){vfAp=!vfAp;disegna()}
@@ -916,7 +992,7 @@ document.addEventListener('click',async v=>{
     try{if(CODA.some(x=>x.tipo==='verifica'&&x.p.cod===cl))throw Error('L\'esito non è ancora partito dal telefono: riprova tra poco.');await rpc('annulla_verifica',{p_cod:cl});await carica();verAp=false;ok='Esito annullato: il cliente è di nuovo in Da verificare.';okT='g'}catch(x){ok=senzaRete(x)?'Serve la linea per annullare.':e(x.message);okT='r'}vai()}
   else if('verapri'in d){verAp=true;disegna()}
   else if(d.ver){b.disabled=true;const id=crypto.randomUUID(),s=await manda({id,tipo:'verifica',p:{id,cod:cl,esito:d.ver,nota:$('#vnota').value.trim(),il:new Date().toISOString()}});verAp=false;ok=s==='ok'?'Verifica salvata.':s==='linea'?'Salvata sul telefono: parte da sola quando torna la linea.':'Verifica non riuscita, riprova più tardi.';okT=s==='ok'?'g':'r';disegna()}
-  else if(d.cl){verAp=false;cl=d.cl;conAp=false;attAp=ipoAp=null;vai()}
+  else if(d.cl){if(form==='mat'){if(!await pulito())return;form=mfm=null}verAp=false;cl=d.cl;conAp=false;attAp=ipoAp=null;vai()}
   else if('back'in d){cl=null;vai()}
   else if(d.anag){nuo=NUOVI.find(x=>x[0]===d.anag);if(nuo){form='anag';vai()}}
   else if('anagsalva'in d)await salvaAnag(b);
@@ -988,7 +1064,7 @@ document.addEventListener('input',v=>{const t=v.target;
   if(t.id==='pdata')pre.data=t.value;
   if(t.id==='rq')rsel();
   if(t.id==='cercav'){const k=norm(t.value);$$('.scelte [data-t]').forEach(x=>x.hidden=!x.dataset.t.includes(k))}
-  if(CERCHE.includes(t.id)){if(t.id==='ufq'){ufQ=t.value;ufN=40}else if(t.id==='q')q=t.value;else if(t.id==='aq')aq=t.value;else if(t.id==='vq')vq=t.value;else if(t.id==='uq')uq=t.value;else if(t.id==='visq'){visQ=t.value;for(const a of VART)delete a.era}else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(disegna,250)}});
+  if(CERCHE.includes(t.id)){if(t.id==='ufq'){ufQ=t.value;ufN=40}else if(t.id==='mq')mq=t.value;else if(t.id==='q')q=t.value;else if(t.id==='aq')aq=t.value;else if(t.id==='vq')vq=t.value;else if(t.id==='uq')uq=t.value;else if(t.id==='visq'){visQ=t.value;for(const a of VART)delete a.era}else if(t.id==='qa')qa=t.value;else cercaP=t.value;mostra=60;clearTimeout(attesa);attesa=setTimeout(disegna,250)}});
 document.addEventListener('change',async v=>{const t=v.target;try{
   if(t.dataset.file){const f=t.files[0];if(f)await apriFile(t.dataset.file,f)}
   else if(t.id==='sda'){if(t.value){taglia(t.value);localStorage.setItem('stampa_da',t.value);disegna()}}
@@ -998,6 +1074,7 @@ document.addEventListener('change',async v=>{const t=v.target;try{
   else if(t.id.startsWith('rf_')){const k=t.id.slice(3);RF[k]=t.value;if(k==='prov')RF.loc='';if(k==='tipo')RF.art='';rfil();rsel()}
   else if(t.id.startsWith('vf_')){const k=t.id.slice(3);VF[k]=t.value;if(k==='prov')VF.loc='';mostra=60;disegna()}
   else if(t.id.startsWith('fl_')){const k=t.id.slice(3);FL[k]=t.value;if(k==='tipo')FL.art='';mostra=60;disegna()}
+  else if(t.id==='msel'){const y=MAT.l.find(z=>z.m===t.value);$('#mm').value=y?.m||'';$('#mf').value=y?.f||''}
   else if(t.id==='cq')mats();
   else if(t.dataset.dal){await rpc('data_richiesta',{p_id:t.dataset.dal,p_dal:t.value||null});ok=t.value?`Da fare non prima del ${dt(t.value)}.`:'Data tolta: si può fare subito.';okT='g';await carica();disegna()}
   else if(t.closest('#rqua'))segnaQua(t.checked?t.value:'');
