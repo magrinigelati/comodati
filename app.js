@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-27d',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-27e',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -24,7 +24,7 @@ let tab='',cl=null,form=null,q='',pv='',mostra=60,ok='',okT='g',sub='da',qa='',f
 const RT={ritiro:'Ritiro da fare',riparazione:'Riparazione',sostituzione:'Sostituzione',consegna:'Consegna attrezzatura',nuovo:'Consegna a cliente nuovo',anomalia:'Anomalia da controllare'};
 const TAB={autista:[['cerca','Clienti'],['rich','Richieste'],['usc','Movimenti'],['miei','I miei ritiri']],agente:[['cerca','I miei clienti'],['rich','Richieste'],['usc','Movimenti'],['ver','Da verificare']],
  admin:[['cerca','Clienti'],['rich','Richieste'],['usc','Movimenti'],['rit','Ritiri'],['ver','Da verificare'],['vis','Visibilità'],['anom','Anomalie'],['ut','Utenti'],['file','File']]};
-const RUOLI={admin:'Ufficio (amministratore)',autista:'Autista',agente:'Agente o padroncino'};
+const RUOLI={admin:'Ufficio (amministratore)',autista:'Autista o tecnico',agente:'Agente o padroncino'};
 const ST={da_inserire:['Da inserire','o'],inserito:['Inserito in Mexal','g'],contabilizzato:['Inserito e verificato','g'],annullato:['Annullato','']};
 const adm=()=>ME.ruolo==='admin',cli=c=>D.cli.get(c),cliR=c=>cli(c)||VEC.get(c);   // cliR: anche chi oggi non ha attrezzatura
 const senzaRete=x=>!navigator.onLine||/fetch|network|load failed|timeout/i.test(String(x?.message||x));
@@ -480,17 +480,21 @@ const FASI={da:'Da fare',prep:'Preparate',fatte:'Fatte',evasa:'Contabilizzate'},
 // l'autista ha le preparate insieme a quelle da fare, con il loro segno: non deve cercarle altrove
 const inFase=(x,f)=>fase(x)===f||f==='da'&&ME.ruolo==='autista'&&fase(x)==='prep';
 const fase=x=>x.stato==='evasa'?'evasa':x.fatta_il?'fatte':x.preparata_il?'prep':'da',conBolla=x=>!['riparazione','anomalia'].includes(x.tipo),nBolle=l=>l.map(b=>e(b.split('/').slice(1).join('/')+' del '+b.slice(0,4))).join(' e ');
-const bdgFase=x=>({da:()=>x.presa_nome?bdg(x.presa_mia?'La fai tu':'Presa in carico'):bdg('Da fare','o'),prep:()=>bdg('Preparata'),fatte:()=>bdg(FATTA[x.tipo],'g'),evasa:()=>bdg(conBolla(x)?'Contabilizzata':'Chiusa','g')})[fase(x)]();
+const bdgFase=x=>({da:()=>x.presa_nome?bdg(x.presa_mia?'La fai tu':'Presa in carico'):bdg('Da fare','o'),prep:()=>bdg('Preparata'),fatte:()=>bdg(FATTA[x.tipo]+', da confermare','g'),evasa:()=>bdg(conBolla(x)?'Contabilizzata':'Chiusa','g')})[fase(x)]();
 function azUff(x){
   if(!adm()||x.locale)return '';const f=fase(x),b=(a,t,m='')=>`<button class="btn ${m}" data-fase="${a}" data-id="${x.id}">${t}</button>`,nota=t=>`<div class="f"><label for="ri${x.id}">${t}</label><input type="text" id="ri${x.id}" maxlength="300" autocomplete="off"></div>`;
   if(f==='evasa')return `<button class="btn full" data-fase="riapri" data-id="${x.id}">Riapri</button>`;
   const vista=x.bolla_vista?.length?`<div class="avv"><b>In Mexal c'è la bolla ${nBolle(x.bolla_vista)}</b> per questo cliente. È di questa richiesta?<div class="az">${b('contabilizzata','Sì, contabilizza','main')}${b('non_e_questa','No')}</div></div>`:'';
-  if(f==='fatte')return vista+(conBolla(x)&&!vista?'<p class="nota">Passa in Contabilizzate da sola quando carichi la stampa PDF o il file comodati.</p>':'')+`<div class="az">${vista?'':b('contabilizzata',conBolla(x)?'Contabilizza a mano':'Chiudi',conBolla(x)?'':'main')}${x.con_ritiro?'':(x.preparata_il?b('preparate','Rimetti in Preparate'):'')+b('da_fare','Rimetti in Da fare')}</div>`;
+  if(f==='fatte')return vista+(conBolla(x)&&!vista?'<p class="nota">Passa in Contabilizzate da sola quando carichi la stampa PDF o il file comodati.</p>':'')+`<div class="az">${vista?'':b('contabilizzata',conBolla(x)?'Contabilizza a mano':'Conferma',conBolla(x)?'':'main')}${x.con_ritiro?'':(x.preparata_il?b('preparate','Rimetti in Preparate'):'')+b('da_fare','Rimetti in Da fare')}</div>`;
   return vista+nota('Nota (facoltativa)').replace('<input','<input placeholder="Es. fatta da Marco, sentito per telefono"')+`<div class="az">${f==='da'&&['consegna','nuovo','sostituzione'].includes(x.tipo)?b('preparata','Segna come preparata','main'):''}${b('fatta','Segna come '+FATTA[x.tipo].toLowerCase(),f==='prep'||!['consegna','nuovo','sostituzione'].includes(x.tipo)?'main':'')}${f==='prep'?b('da_fare','Rimetti in Da fare'):''}</div>`}
 function azRich(x){if(x.locale||x.stato!=='aperta'||x.fatta_il||ME.ruolo==='agente')return '';const b=(a,t,m='')=>`<button class="btn ${m}" data-az="${a}" data-id="${x.id}">${t}</button>`;
   if(adm())return x.presa_nome?`<div class="az">${b('lascia','Togli a '+e(x.presa_nome))}</div>`:'';
-  if(!x.presa_nome)return `<div class="az">${b('prendi','La prendo io','main')}</div>`;if(!x.presa_mia)return '';
-  return `<div class="az">${x.cod&&cli(x.cod)&&['ritiro','sostituzione'].includes(x.tipo)?`<button class="btn main" data-cl="${e(x.cod)}">Vai al ritiro</button>`:''}${b('fatta','Segna come fatta',x.tipo==='ritiro'?'':'main')}${b('lascia','Non posso più')}</div>`}
+  // tecnici e autisti hanno gli stessi pulsanti: chi prepara non e' per forza chi consegna, quindi "preparata" c'e' anche se l'ha presa un altro
+  const daPrep=['consegna','nuovo','sostituzione'].includes(x.tipo),prep=!daPrep?'':!x.preparata_il?b('preparata','Segna come preparata'):x.preparata_nome===ME.nome?b('non_preparata','Non è pronta'):'';
+  if(x.presa_nome&&!x.presa_mia)return prep?`<div class="az">${prep}</div>`:'';
+  const qui=x.presa_mia||!conBolla(x),rip=x.tipo==='riparazione';
+  return (qui?`<div class="f"><label for="ri${x.id}">${rip?'Cosa hai fatto':'Nota'} (facoltativo)</label><input type="text" id="ri${x.id}" maxlength="300" autocomplete="off"${rip?' placeholder="Es. cambiato il termostato"':''}></div>`:'')
+   +`<div class="az">${x.presa_mia?(x.cod&&cli(x.cod)&&['ritiro','sostituzione'].includes(x.tipo)?`<button class="btn main" data-cl="${e(x.cod)}">Vai al ritiro</button>`:''):b('prendi','La prendo io',conBolla(x)?'main':'')}${qui?b('fatta','Segna come '+FATTA[x.tipo].toLowerCase(),x.tipo==='ritiro'?'':'main'):''}${prep}${x.presa_mia?b('lascia','Non posso più'):''}</div>`}
 function vRich(){
   caricaNuovi();
   if(!EVASE&&!OFF)rpc('elenco_richieste',{p_evase:true}).then(x=>{EVASE=x;if(tab==='rich'&&form===null&&!cl)disegna()}).catch(avviso);
@@ -764,7 +768,7 @@ function frecce(){const t=$('#tabs'),sx=$('.tfr.sx'),dx=$('.tfr.dx'),ag=()=>{sx.
   if(tabV!==ME.id+tab){tabV=ME.id+tab;vedi()}else ag()}
 function disegna(){
   const y0=scrollY;
-  linea();const nn={rit:RIT?.length,rich:adm()?RIC.filter(x=>['da','prep'].includes(fase(x))).length:0,miei:CODA.length,ver:segnalati().length};
+  linea();const nn={rit:RIT?.length,rich:adm()?RIC.filter(x=>['da','prep'].includes(fase(x))||fase(x)==='fatte'&&!conBolla(x)).length:0,miei:CODA.length,ver:segnalati().length};
   $('#tabs').innerHTML=TAB[ME.ruolo].map(([k,t])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${t}${nn[k]?`<span class="n">${nn[k]}</span>`:''}</button>`).join('');
   frecce();
   const v=form==='rich'?vRichN:form==='anag'?vAnag:form!==null?vRitiro:cl?vCliente:VISTE[tab];
@@ -839,7 +843,7 @@ document.addEventListener('click',async v=>{
   else if(d.media)await media(d.media);
   else if(d.sub){sub=d.sub;mostra=60;disegna()}
   else if(d.seg){if(d.seg==='annulla'&&!await chiedi('Annulli questo ritiro? Resta in Archivio come annullato e il banco torna al cliente.'))return;b.disabled=true;const s=await rpc('segna_ritiro',{p_id:d.id,p_azione:d.seg});await carica();ok={inserito:'Spostato in Archivio.',contabilizzato:'Archiviato e verificato.',da_inserire:'Rimesso in Da inserire.',annullato:'Ritiro annullato.'}[s];if(d.seg==='altro_ritiro')ok='Va bene, questo ritiro resta da inserire.';disegna()}
-  else if(d.az){b.disabled=true;try{await rpc('azione_richiesta',{p_id:d.id,p_azione:d.az});ok={prendi:'È tua: gli altri vedono che ci vai tu.',lascia:'La richiesta è di nuovo libera.',fatta:'Segnata come fatta.'}[d.az];await carica();disegna()}catch(x){if(senzaRete(x))throw x;await carica();avviso(x)}}
+  else if(d.az){b.disabled=true;try{await(['prendi','lascia'].includes(d.az)?rpc('azione_richiesta',{p_id:d.id,p_azione:d.az}):rpc('segna_richiesta',{p_id:d.id,p_fase:d.az,p_nota:$('#ri'+d.id)?.value||''}));ok={prendi:'È tua: gli altri vedono che ci vai tu.',lascia:'La richiesta è di nuovo libera.',fatta:'Segnata: adesso la conferma l\'ufficio.',preparata:'Segnata come preparata.',non_preparata:'Rimessa tra quelle da preparare.'}[d.az];await carica();disegna()}catch(x){if(senzaRete(x))throw x;await carica();avviso(x)}}
   else if('con'in d){conAp=!conAp;disegna()}
   else if('ipo'in d){ipoAp=cl;$('#ipo').innerHTML=vIpo(cli(cl))}
   else if('solipo'in d){solIpo=!solIpo;mostra=60;disegna()}
