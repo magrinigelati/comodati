@@ -397,8 +397,9 @@ const GG=['lunedì','martedì','mercoledì','giovedì','venerdì','sabato','dome
 // chiusura salvata come "lunedì, domenica"
 // luogo del banco di una richiesta, e la zona da cui ci si passa davvero
 // una scelta sola; toccandola di nuovo si toglie
-const QUA={subito:'Il prima possibile',per:'Per il giorno',dal:'Non prima del'},quaR=()=>$('#rqua input:checked')?.value||'';
-function segnaQua(k){$$('#rqua input').forEach(x=>x.checked=x.value===k);const d=k==='per'||k==='dal';$('#rquad').hidden=!d;if(d)$('#rquad label').textContent=QUA[k]}
+// niente "per il giorno": il giorno esatto non si puo' garantire (Alfonso, 27/12)
+const QUA={subito:'Il prima possibile',dal:'Non prima del'},quaR=()=>$('#rqua input:checked')?.value||'';
+function segnaQua(k){$$('#rqua input').forEach(x=>x.checked=x.value===k);$('#rquad').hidden=k!=='dal'}
 // interventi che si possono fare solo da una certa data: finche' non arriva stanno in fondo (Alfonso, 27/12)
 const oggiL=()=>{const d=new Date();return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-')};
 const dopoR=x=>x.stato!=='evasa'&&!x.fatta_il&&!!x.dal_il&&x.dal_il>oggiL(),subitoR=x=>!!x.subito&&x.stato!=='evasa'&&!x.fatta_il,avvDal=x=>subitoR(x)?'<div class="avv r"><b>Il prima possibile</b></div>':!x.dal_il||x.stato==='evasa'||x.fatta_il?'':dopoR(x)?`<div class="avv dopo"><b>Non prima del ${dt(x.dal_il)}</b></div>`:`<div class="avv g"><b>Si può fare</b>, era da aspettare il ${dt(x.dal_il)}</div>`;
@@ -417,7 +418,7 @@ function rcon(){const el=$('#rcon'),n=fr.tipo==='nuovo',c=CON.get(fr.cod);$('#rl
   el.innerHTML=`<div class="sez">Per andarci</div>${n?inp('rorari','Orari di apertura').replace('<input','<input placeholder="Es. 7-13 e 16-21"'):campiCon(c,cliR(fr.cod))}<label class="sp"><input type="checkbox" id="rtel"> Telefonare prima di andare</label>${n?'':'<p class="nota">Restano collegati al cliente: la prossima volta li trovi già scritti.</p>'}`}
 const vRichN=()=>`<button class="btn" data-annulla>Annulla</button><div class="card" style="margin-top:10px"><h3>Nuova richiesta</h3>
   <div class="f"><label for="rt">Cosa serve</label><select id="rt">${opt(RT,fr.tipo)}</select></div><div id="rcli"></div><div id="rdyn"></div><div id="rcon"></div>
-  <div class="f"><span class="l">Per quando (facoltativo)</span><div class="pil" id="rqua">${Object.entries(QUA).map(([k,t])=>`<label><input type="checkbox" value="${k}"><span>${t}</span></label>`).join('')}</div></div><div id="rquad" hidden>${inp('rdata','Data','date')}</div><div class="f"><label for="note">Note</label><textarea id="note" rows="4" maxlength="1500" placeholder="Tutto quello che serve sapere: scale, accesso, parcheggio, cosa non funziona…"></textarea></div>
+  <div class="f"><span class="l">Per quando (facoltativo)</span><div class="pil" id="rqua">${Object.entries(QUA).map(([k,t])=>`<label><input type="checkbox" value="${k}"><span>${t}</span></label>`).join('')}</div></div><div id="rquad" hidden>${inp('rdata','Da che data si può fare','date')}</div><div class="f"><label for="note">Note</label><textarea id="note" rows="4" maxlength="1500" placeholder="Tutto quello che serve sapere: scale, accesso, parcheggio, cosa non funziona…"></textarea></div>
   <p class="nota" id="rleg"></p><p class="nota">Arriva anche per mail all'ufficio.</p><p class="err" id="err" role="alert"></p><button class="btn main full" id="inviaS">Invia la richiesta</button></div>`;
 // scelta del cliente: si scrive e i risultati escono subito sotto, senza una seconda ricerca
 function rcli(){if(fr.tipo==='nuovo')return $('#rcli').innerHTML='';const c=cliR(fr.cod);
@@ -463,11 +464,11 @@ async function inviaRich(b){
   if(!att.length&&t!=='anomalia')return er('Indica almeno un\'attrezzatura.');
   const nv=t==='nuovo';Object.assign(p,{referente:v('rref'),cellulare:nv?v('n_cell'):v('rcell'),orari:v('rorari'),chiusura:nv?v('n_rip'):chiusi('rchiu'),telefonare:$('#rtel')?.checked||false,indirizzo:nv?v('n_ind'):'',dove:nv?cons:luogo(cliR(fr.cod)),dove_base:!nv&&!!v('rdove')&&!luogo(cliR(fr.cod))});
   if(p.telefonare&&!nv&&!p.cellulare&&!cliR(fr.cod)?.tel)return er('Per telefonare prima serve un numero: scrivi il cellulare.');
-  const qua=quaR(),da=v('rdata');if((qua==='per'||qua==='dal')&&!da)return er(`Scegli la data di "${QUA[qua]}".`);
+  const qua=quaR(),da=v('rdata');if(qua==='dal'&&!da)return er('Scegli la data di "Non prima del".');
   // la data scritta solo nelle note non la vede l'elenco: si chiede di metterla al suo posto
   const nd=qua!=='dal'&&v('note').match(/(?:dopo(?: il)?|non prima del?|a partire dal?|(?<![a-zà-ù])dal) *(?:giorno )?\d{1,2}(?: *[\/.-] *\d{1,2}| +(?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)[a-z]*)/i);
   if(nd&&await chiedi(`Nelle note c'è scritto "${nd[0]}". Se l'intervento va fatto dopo quella data, mettila in "Per quando", "Non prima del": così è chiara a tutti.`,'Metto la data','Invia così')){segnaQua('dal');$('#rqua').scrollIntoView({block:'center'});return}
-  Object.assign(p,{attrezzature:att,anno_scorso:!!$('#anno')?.checked,per_il:qua==='per'?da:'',dal_il:qua==='dal'?da:'',subito:qua==='subito',note:[v('ran'),v('note')].filter(Boolean).join('. ')});
+  Object.assign(p,{attrezzature:att,anno_scorso:!!$('#anno')?.checked,dal_il:qua==='dal'?da:'',subito:qua==='subito',note:[v('ran'),v('note')].filter(Boolean).join('. ')});
   b.disabled=true;er('');let s;try{s=await manda({id,tipo:'richiesta',p})}catch(x){b.disabled=false;return er('Non riesco a salvare sul telefono: '+x.message)}
   ok={ok:'Richiesta inviata: l\'ufficio la vede già nel portale.',linea:'Richiesta salvata sul telefono. Parte da sola appena torna la linea.',errore:'La richiesta è salvata sul telefono ma non è partita: guarda sotto.'}[s];okT=s==='errore'?'r':'g';if(nv&&s==='ok'){vecOk=false;caricaVec()}form=cl=null;tab='rich';fs='da';ft='';if(ME.ruolo!=='autista')fo='data';vai()}
 // clienti creati da "Consegna a cliente nuovo": codice provvisorio finche' l'ufficio non mette quello di Mexal
