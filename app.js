@@ -1,7 +1,7 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-27v',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
-const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
+const VER='2026-12-27w',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js',XLSB=CDN+'xlsx-js-style@1.2.0/dist/xlsx.bundle.js';   // XLSB: stessa libreria, ma scrive anche colori e bordi
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const dt=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'';
@@ -863,6 +863,7 @@ function vMatr(){
   return `<div class="kpi fasi">${[['cli','Presso i clienti'],['no','Senza matricola'],['mag','In magazzino'],['ctl','Da controllare']].map(([s,t])=>`<button data-ms="${s}" aria-pressed="${ms===s}"><b>${nr(n[s])}</b>${t}</button>`).join('')}</div>
   <input type="search" id="mq" value="${e(mq)}" placeholder="Matricola, codice Ferrero, cliente o paese" aria-label="Cerca un banco Ferrero">
   <p class="nota">${{cli:'Banchi che risultano adesso ai clienti secondo le giacenze del portale. Se scrivi una matricola la trovi anche in magazzino.',no:'Al cliente risulta il banco, ma non sappiamo quale: si legge dalla targhetta, anche al primo passaggio.',mag:'Matricole rientrate o mai uscite. Quando un banco riparte, la scegli da qui.',ctl:'Qui c\'è qualcosa che non torna. Tocca la riga per sistemarla.'}[ms]}</p>
+  <button class="btn main full" data-mfer>Scarica il file per Ferrero</button>
   <div class="az"><button class="btn" data-mxls ${l.length?'':'disabled'}>Scarica in Excel</button><button class="btn" data-mstampa ${l.length?'':'disabled'}>Stampa</button></div>
   <p class="nota"><b>${nr(l.length)} banch${l.length===1?'o':'i'}</b></p>
   ${l.length?`<div class="list">${l.slice(0,mostra).map(r=>`<button class="row" ${r.x?`data-medit="${r.x.id}"`:`data-mnew="${r.a.i}" data-mcl="${e(r.c.cod)}"`}><span class="t">${r.x?`<b>${e(r.x.m)}</b>${r.x.f?`<small>Codice Ferrero ${e(r.x.f)}</small>`:''}`:'<b class="ma">Matricola da inserire</b>'}<small>${e(r.a?r.a.d:nomeArt(r.x.art))}</small>${r.c?`<small class="nt"><b>${e(r.c.nome)}</b></small>`:''}<small>${e(doveF(r))}${r.x?.dal?`, dal ${dt(r.x.dal)}`:''}</small>${r.x&&r.x.a&&troppeM(r.x.a)?`<small class="er">Al cliente ${resta(r.x.a)>0?`risult${resta(r.x.a)===1?'a 1 banco':'ano '+resta(r.x.a)+' banchi'}, ma le matricole sono ${r.x.a.mat.length}`:'non risultano più banchi'}</small>`:''}${r.x?.ctl?`<small class="er">${e(r.x.ctl)}</small>`:''}</span></button>`).join('')}</div>`:vuoto(mq?'Nessun banco trovato':'Nessun banco')}
@@ -893,6 +894,26 @@ const righeXls=l=>l.map(r=>({Matricola:r.x?.m||'da rilevare','Codice Ferrero':r.
 const NOMEF={cli:'presso i clienti',no:'senza matricola',mag:'in magazzino',ctl:'da controllare'};
 async function xlsM(b){const t=b.textContent;b.disabled=true;b.textContent='Preparo…';
   try{await script(XLS);const s=XLSX.utils.json_to_sheet(righeXls(listaF().l)),w=XLSX.utils.book_new();s['!cols']=[16,15,38,34,28,24,6,15,14,10].map(wch=>({wch}));s['!autofilter']={ref:s['!ref']};XLSX.utils.book_append_sheet(w,s,'Banchi Ferrero');XLSX.writeFile(w,`Banchi Ferrero ${NOMEF[ms]} ${iso(new Date())}.xlsx`);b.textContent='Scaricato, lo trovi nei Download'}
+  catch(_){b.textContent=navigator.onLine?'Non riuscito, riprova':'Serve la linea'}setTimeout(()=>{b.disabled=false;b.textContent=t},3000)}
+// file completo da mandare a Ferrero, con le colonne di quello del 10/11/2026: sempre tutti i banchi, qualunque elenco o ricerca sia aperta
+const TIPOF={CONSERV130:'Cabinet 0,6 m (Ice Cube)',CONSERV138:'Cabinet 0,6 m (Ice Cube)',CONSERV132:'Cabinet 1 m (VIC2204)',ESPOS76:'Verticale (Glee X-Slim)'},STATIF=['Presso cliente','In magazzino Magrini','Riconsegnato a Ferrero','Da verificare'];
+function fogliFer(){
+  const {cl,o}=banchiF(),oggi=dt(iso(new Date())),tipo=r=>TIPOF[r.a?.art||r.x.art]||nomeArt(r.a?.art||r.x.art),stato=r=>r.c?STATIF[0]:r.x.st==='magazzino'?STATIF[1]:r.x.st==='ferrero'?STATIF[2]:STATIF[3];
+  const R=[...cl,...o].map(r=>[stato(r),tipo(r),r.x?.m||'da rilevare',r.x?.f||'',r.c?r.c.nome:'',r.c?r.c.vero:'',r.c?r.a.ind:'',r.c?r.c.loc:'',r.c?r.c.prov:'',r.c?dt(r.x?.dal):'',r.c&&r.x?.bolla?r.x.bolla.split('/').slice(1).join('/'):'']);
+  R.sort((p,q)=>STATIF.indexOf(p[0])-STATIF.indexOf(q[0])||p[1].localeCompare(q[1])||p[7].localeCompare(q[7])||p[4].localeCompare(q[4])||p[2].localeCompare(q[2]));
+  const tt=[...new Set(R.map(r=>r[1]))].sort(),ss=STATIF.filter(s=>R.some(r=>r[0]===s)),n=(s,t)=>R.filter(r=>(!s||r[0]===s)&&(!t||r[1]===t)).length,titolo='Banchi Ferrero in carico a Magrini R. & Ceci G. snc, situazione al '+oggi;
+  return{riep:[[titolo],[],['Stato',...tt,'Totale'],...ss.map(s=>[s,...tt.map(t=>n(s,t)),n(s)]),['Totale',...tt.map(t=>n('',t)),n()]],righe:[[titolo],[],['Stato','Tipo banco','Matricola costruttore','Cod. Ferrero','Punto vendita','Cod. cliente','Indirizzo','Comune','Provincia','Data consegna','DDT'],...R]}}
+let XB=null;
+async function xlsFer(b){const t=b.textContent;b.disabled=true;b.textContent='Preparo…';
+  try{if(!XB){await script(XLSB);XB=window.XLSX}const f=fogliFer(),w=XB.utils.book_new(),bordo={style:'thin',color:{rgb:'C9D3DF'}},bb={top:bordo,bottom:bordo,left:bordo,right:bordo};
+    for(const [nome,l,largh] of [['Riepilogo',f.riep,[26,26,26,26,12]],['Situazione banchi',f.righe,[24,25,22,14,36,13,34,28,10,14,11]]]){
+      const s=XB.utils.aoa_to_sheet(l),W=l[2].length,fine=l.length-1;
+      s['!cols']=largh.map(wch=>({wch}));s['!merges']=[{s:{r:0,c:0},e:{r:0,c:W-1}}];if(nome!=='Riepilogo')s['!autofilter']={ref:XB.utils.encode_range({s:{r:2,c:0},e:{r:fine,c:W-1}})};
+      s.A1.s={font:{name:'Arial',sz:13,bold:true,color:{rgb:'1F4E78'}}};
+      for(let r=2;r<=fine;r++)for(let c=0;c<W;c++){const x=s[XB.utils.encode_cell({r,c})];if(!x)continue;const tot=nome==='Riepilogo'&&(r===fine||c===W-1);
+        x.s={font:{name:'Arial',sz:10,bold:r===2||tot,color:{rgb:r===2?'FFFFFF':x.v==='da rilevare'?'B45309':'14243A'}},border:bb,alignment:{vertical:'center',horizontal:nome==='Riepilogo'&&c>0?'center':'left'},...(r===2?{fill:{patternType:'solid',fgColor:{rgb:'1F4E78'}}}:{})}}
+      XB.utils.book_append_sheet(w,s,nome)}
+    XB.writeFile(w,`Banchi Ferrero Magrini situazione al ${dt(iso(new Date())).replace(/\//g,'-')}.xlsx`);b.textContent='Scaricato, lo trovi nei Download'}
   catch(_){b.textContent=navigator.onLine?'Non riuscito, riprova':'Serve la linea'}setTimeout(()=>{b.disabled=false;b.textContent=t},3000)}
 async function stampaM(){$('#stampa')?.remove();const l=righeXls(listaF().l),f=document.createElement('div');f.id='stampa';
   f.innerHTML=`<div class="ft"><img src="img/logo-carta.png" alt=""><div><b>MAGRINI R. &amp; CECI G. S.n.c.</b><br>Via Norvegia, 5 - 64026 Roseto degli Abruzzi (TE)<br>Tel. 085 8941066</div></div><h1>Banchi Ferrero ${NOMEF[ms]}</h1><p>${nr(l.length)} banchi, situazione al ${dt(iso(new Date()))}</p><table class="fa ff"><tr><th>Matricola</th><th>Modello</th><th>Ubicazione</th></tr>${l.map(r=>`<tr><td><b>${e(r.Matricola)}</b><small>${e(r['Codice Ferrero'])}</small></td><td>${e(r.Modello)}</td><td>${e(r.Ubicazione)}<small>${e([r.Indirizzo,r['Località']].filter(Boolean).join(', '))}${r.Prov?` (${e(r.Prov)})`:''}</small></td></tr>`).join('')}</table>`;
@@ -982,6 +1003,7 @@ document.addEventListener('click',async v=>{
   else if('msalva'in d)await salvaM(b);
   else if(d.mset){$('#mat'+d.mset).value=d.v;$('#ill'+d.mset).checked=false}
   else if('mxls'in d)await xlsM(b);
+  else if('mfer'in d)await xlsFer(b);
   else if('mstampa'in d)await stampaM();
   else if(d.maz){const t={ok:'',magazzino:'Il banco è rientrato in magazzino?',ferrero:'Il banco è stato riconsegnato a Ferrero?'}[d.maz];if(t&&!await chiedi(t,'Sì','No'))return;b.disabled=true;await rpc('azione_matricola',{p_id:mfm.x.id,p_azione:d.maz});await fineM({ok:'Segnata come controllata.',magazzino:'Segnata in magazzino.',ferrero:'Segnata come riconsegnata a Ferrero.'}[d.maz])}
   else if('segap'in d){segAp=!segAp;disegna()}
