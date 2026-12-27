@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-27t',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-27u',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -23,7 +23,7 @@ let ME=null,D=null,CODA=[],RIC=[],EVASE=null,MIEI=[],RIT=null,ARC=null,UT=null,A
 let tab='',cl=null,form=null,q='',pv='',mostra=60,ok='',okT='g',sub='da',qa='',fs='da',ft='',fo='data',fr={},sto={},storichi={},vecchi={},vecC={},attAp=null,CON=new Map(),conAp=false,VEC=new Map(),vecOk=false,VTUT=new Set(),ri=0;
 const RT={ritiro:'Ritiro da fare',riparazione:'Riparazione',sostituzione:'Sostituzione',consegna:'Consegna attrezzatura',nuovo:'Consegna a cliente nuovo',anomalia:'Anomalia da controllare'};
 const TAB={autista:[['cerca','Clienti'],['rich','Richieste'],['usc','Movimenti'],['miei','I miei ritiri']],agente:[['cerca','I miei clienti'],['rich','Richieste'],['usc','Movimenti'],['ver','Da verificare']],
- admin:[['cerca','Clienti'],['rich','Richieste'],['usc','Movimenti'],['rit','Ritiri'],['ver','Da verificare'],['mat','Banchi Ferrero'],['vis','Visibilità'],['anom','Anomalie'],['ut','Utenti'],['file','File']]};
+ admin:[['cerca','Clienti'],['rich','Richieste'],['usc','Movimenti'],['rit','Ritiri'],['ver','Da verificare'],['vis','Visibilità'],['anom','Anomalie'],['mat','Banchi Ferrero'],['ut','Utenti'],['file','File']]};
 const RUOLI={admin:'Ufficio (amministratore)',autista:'Autista/Tecnico',agente:'Agente o padroncino'};
 const ST={da_inserire:['Da inserire','o'],inserito:['Inserito in Mexal','g'],contabilizzato:['Inserito e verificato','g'],annullato:['Annullato','']};
 const adm=()=>ME.ruolo==='admin',cli=c=>D.cli.get(c),cliR=c=>cli(c)||VEC.get(c);   // cliR: anche chi oggi non ha attrezzatura
@@ -923,7 +923,7 @@ function frecce(){const t=$('#tabs'),sx=$('.tfr.sx'),dx=$('.tfr.dx'),ag=()=>{sx.
 let okU=null;
 function disegna(){
   const y0=scrollY;
-  linea();const nn={rit:RIT?.length,rich:adm()?RIC.filter(x=>['da','prep'].includes(fase(x))||fase(x)==='fatte'&&(!conBolla(x)&&!x.uscita_bolla||x.uscita)).length:0,miei:CODA.length,ver:segnalati().length,mat:adm()&&MAT.art.size?listaF().n.no:0,cerca:adm()?nComp():0};
+  linea();const nn={rit:RIT?.length,rich:adm()?RIC.filter(x=>['da','prep'].includes(fase(x))||fase(x)==='fatte'&&(!conBolla(x)&&!x.uscita_bolla||x.uscita)).length:0,miei:CODA.length,ver:segnalati().length,cerca:adm()?nComp():0};
   if(adm()&&!COMP)caricaComp().then(()=>{if(nComp()&&form===null&&!cl&&!pre)disegna()});
   $('#tabs').innerHTML=TAB[ME.ruolo].map(([k,t])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${t}${nn[k]?`<span class="n">${nn[k]}</span>`:''}</button>`).join('');
   frecce();
