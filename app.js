@@ -1,6 +1,6 @@
 'use strict';
 // Portale comodati Magrini. I dati stanno solo su Supabase, protetti dal login: qui c'e' soltanto la pagina.
-const VER='2026-12-25h',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
+const VER='2026-12-27a',SB_URL='https://strpuvlrmjmasxtvppuj.supabase.co',SB_KEY='sb_publishable_d6jV8NZCL3Ds-bnfNlcCdQ__gPAMSb0',DOMINIO='comodati.magrinigelati.it';
 const CDN='https://cdn.jsdelivr.net/npm/',PDFJS=CDN+'pdfjs-dist@3.11.174/legacy/build/',XLS=CDN+'xlsx@0.18.5/dist/xlsx.full.min.js';
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -713,10 +713,17 @@ function metti(h){
         o.before(...l.slice(0,i));o.after(...l.slice(i+1))}
       return}}
   m.innerHTML=h}
+// frecce ai lati del menu: dicono che ci sono altre sezioni. La sezione aperta si porta in vista solo quando cambia
+let tabV='';
+function frecce(){const t=$('#tabs'),sx=$('.tfr.sx'),dx=$('.tfr.dx'),ag=()=>{sx.hidden=t.scrollLeft<=4;dx.hidden=t.scrollLeft+t.clientWidth>=t.scrollWidth-4},vedi=()=>{const b=t.querySelector('[aria-selected=true]');if(b){const x=b.offsetLeft-t.offsetLeft,m=48;if(x-m<t.scrollLeft)t.scrollLeft=x-m;else if(x+b.offsetWidth+m>t.scrollLeft+t.clientWidth)t.scrollLeft=x+b.offsetWidth+m-t.clientWidth}ag()};
+  if(!t._fr){t._fr=1;t.addEventListener('scroll',ag,{passive:true});addEventListener('resize',vedi);document.fonts?.ready.then(vedi);
+    const vai=n=>t.scrollBy({left:t.clientWidth*n,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});sx.onclick=()=>vai(-.6);dx.onclick=()=>vai(.6)}
+  if(tabV!==ME.id+tab){tabV=ME.id+tab;vedi()}else ag()}
 function disegna(){
   const y0=scrollY;
   linea();const nn={rit:RIT?.length,rich:adm()?RIC.length:0,miei:CODA.length,ver:segnalati().length};
   $('#tabs').innerHTML=TAB[ME.ruolo].map(([k,t])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${t}${nn[k]?`<span class="n">${nn[k]}</span>`:''}</button>`).join('');
+  frecce();
   const v=form==='rich'?vRichN:form==='anag'?vAnag:form!==null?vRitiro:cl?vCliente:VISTE[tab];
   metti((ok?`<div class="avv ${okT}" role="status">${ok}</div>`:'')+avvPosta()+v());ok='';okT='g';
   $$('[data-mis]').forEach(x=>x.indeterminate=true);instAgg();

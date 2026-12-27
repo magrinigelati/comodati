@@ -40,7 +40,13 @@ button,input,select,textarea{font:inherit;color:inherit}
 .top{position:sticky;top:0;z-index:5;background:var(--head);color:#fff;padding:10px 14px 0}
 .top .r{max-width:960px;margin:auto;display:flex;align-items:center;gap:10px}
 .top h1{font-size:25px;flex:1}.top span{font-size:14px;opacity:.9}
-.tabs{display:flex;max-width:960px;margin:6px auto 0;overflow-x:auto;scrollbar-width:none}
+.tabsw{position:relative;max-width:960px;margin:6px auto 0}
+.tfr{position:absolute;top:0;bottom:0;width:44px;border:0;padding:0 0 4px;color:#fff;font:700 30px/1 var(--fd);cursor:pointer;z-index:2}
+.tfr.dx{right:-1px;text-align:right;padding-right:6px;background:linear-gradient(to right,transparent,var(--head) 60%)}
+.tfr.sx{left:-1px;text-align:left;padding-left:6px;background:linear-gradient(to left,transparent,var(--head) 60%)}
+.tfr.dx:not([hidden]){animation:tfrb 1.2s ease-in-out 2}@keyframes tfrb{50%{padding-right:0}}
+@media (prefers-reduced-motion:reduce){.tfr.dx{animation:none}}
+.tabs{display:flex;overflow-x:auto;scrollbar-width:none}
 .tabs button{flex:1 0 auto;background:none;border:0;border-bottom:3px solid transparent;color:#fff;opacity:.8;min-height:44px;padding:8px 9px;font:600 17px var(--fd);cursor:pointer}
 .tabs button[aria-selected=true]{opacity:1;border-color:var(--giallo)}
 .n{display:inline-block;min-width:20px;padding:0 5px;margin-left:4px;border-radius:10px;background:var(--giallo);color:#14243a;font:600 13px/20px var(--fb)}
@@ -129,14 +135,14 @@ document.addEventListener('keydown',function(e){if(P&&e.key==='Escape'){e.stopPr
 <div class="f"><label for="p2">Ripeti la password</label><input type="password" id="p2" autocomplete="new-password" minlength="8" required></div>
 <p class="err" id="p-msg" role="alert"></p><button class="btn main full">Salva</button><button type="button" class="btn full" id="p-back">Annulla</button></form></section>
 <div id="s-app" hidden>
-<header class="top"><div class="r"><h1>Comodati Magrini</h1><button class="chi" id="chi" aria-expanded="false"></button></div><nav class="tabs" id="tabs" role="tablist"></nav></header>
+<header class="top"><div class="r"><h1>Comodati Magrini</h1><button class="chi" id="chi" aria-expanded="false"></button></div><div class="tabsw"><nav class="tabs" id="tabs" role="tablist"></nav><button class="tfr sx" type="button" aria-label="Altre sezioni a sinistra" hidden>‹</button><button class="tfr dx" type="button" aria-label="Altre sezioni a destra" hidden>›</button></div></header>
 <div class="menu" id="menu" hidden><button class="btn" id="aggiorna">Aggiorna i dati</button><button class="btn" id="cambiapw">Cambia password</button><button class="btn" id="esci">Esci</button></div>
 <div class="linea" id="linea" role="status" hidden></div>
 <main id="m"></main><footer class="dati"><b>Magrini R. &amp; Ceci G. snc</b><br>Sede legale: Via Norvegia, 5 - 64026 Roseto degli Abruzzi (TE)<br>P.IVA e C.F. 00257660670<br>Tel. 085&nbsp;8941066 - info@magrinigelati.it<br>PEC magrinigelati@pec.it - www.magrinigelati.it<span>Portale riservato ad agenti, autisti e ufficio</span><a href="https://www.magrinigelati.it/privacy-comodati.html" target="_blank" rel="noopener">Informativa privacy</a></footer></div>
 <div class="inst" id="inst" hidden><button type="button" class="inst-b" id="inst-b"><span aria-hidden="true">📲</span> Installa come app</button><button type="button" class="inst-x" id="inst-x" aria-label="Chiudi">×</button></div>
 <div class="instg" id="instg" role="dialog" aria-labelledby="instg-t" hidden><h3 id="instg-t">Installa come app</h3><div id="instg-b"></div><button type="button" class="btn main full" id="instg-ok">Ho capito</button></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="tendine.js?v=25h"></script>
-<script src="app.js?v=25h"></script>
+<script src="tendine.js?v=27a"></script>
+<script src="app.js?v=27a"></script>
 </body>
 </html>
